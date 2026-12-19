@@ -75,8 +75,9 @@ def market_context(client, session: str, today: str) -> dict[str, dict]:
 
 
 def run(session: str, client, stocks: list[kis_mod.Stock], ctx: dict, dart=None, news=extras.news,
-        today: str | None = None) -> tuple[dict, list[sc.Pick], dict, dict]:
-    """({시장: 추천}, 조건 통과 전체, {scanned, errors, stale, dq, passed: {시장: 수}}, {시장: 진입 신호})"""
+        today: str | None = None, flows: list | None = None) -> tuple[dict, list[sc.Pick], dict, dict]:
+    """({시장: 추천}, 조건 통과 전체, {scanned, errors, stale, dq, passed: {시장: 수}}, {시장: 진입 신호})
+    flows를 넘기면 조회한 모든 종목의 수급 요약(site.flow_record)을 채운다."""
     today = today or datetime.now(KST).strftime("%Y%m%d")
     pool = candidates(stocks)
 
@@ -86,6 +87,8 @@ def run(session: str, client, stocks: list[kis_mod.Stock], ctx: dict, dart=None,
             rows = [r for r in rows if r["stck_bsop_date"] < today]
         if not rows or rows[0]["stck_bsop_date"] != ctx[s.market]["ref"]:
             return "stale"  # 지수 기준일과 다른 데이터(정지·미갱신)는 점수 내지 않음
+        if flows is not None:
+            flows.append(site.flow_record(s, rows))
         p = sc.analyze(s, rows, ctx[s.market]["index"])
         return sc.score(p) if p else None
 
@@ -543,7 +546,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         ctx = market_context(client, session, today)
         dart = extras.Dart.from_env()
-        picks, passed, stats, sigs = run(session, client, kis_mod.load_master(), ctx, dart=dart, today=today)
+        flows = [] if session == "close" else None  # 투자자 확정치가 나온 장 마감 때만 저장
+        picks, passed, stats, sigs = run(session, client, kis_mod.load_master(), ctx, dart=dart, today=today,
+                                         flows=flows)
         save_csv(WORK / f"kstock-{today}-{session}.csv", session, passed, picks)
         save_signals(WORK / f"kstock-{today}-{session}-signals.json", sigs)
         save_rows(ROWS, passed)
@@ -554,6 +559,8 @@ def main(argv: list[str] | None = None) -> int:
         for p in (p for ps in picks.values() for p in ps):
             p.why = reasons(p, passed)
         site.save_day(SITE, ctx[MARKETS[0]]["ref"], picks, ctx, stats, dart is not None, sigs, passed)
+        if flows:
+            site.save_flows(SITE, ctx[MARKETS[0]]["ref"], flows)
         site.build(SITE, url)
         days = site.load_days(SITE)
         texts = [message(session, m, picks[m], stats, ctx, dart is not None, today, "",
