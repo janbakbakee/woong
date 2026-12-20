@@ -1,0 +1,133 @@
+name: 돈의 흐름 주간 리포트
+
+on:
+  schedule:
+    # 정시 실행은 cron-job.org가 토 08:00 KST에 workflow_dispatch로 호출한다 (README 참고).
+    # GitHub 예약은 이 repo에서 수 시간 늦게 도착하는 일이 잦아 백업으로만 둔다. 오늘 기록이 있으면 코드에서 건너뜀.
+    - cron: "37 0 * * 6"   # 토 09:37 KST (백업)
+    - cron: "37 4 * * 6"   # 토 13:37 KST (백업)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "오늘 기록이 이미 있어도 다시 생성"
+        type: boolean
+        default: false
+      fast:
+        description: "내부자 매수(Form 4, 10분 이상) 조회를 건너뛰고 지난 값 사용"
+        type: boolean
+        default: false
+      dry_run:
+        description: "텔레그램 전송 없이 로그로만 확인"
+        type: boolean
+        default: false
+      notify_latest:
+        description: "생성 없이 최신 주간 요약만 텔레그램으로 다시 보내기 (연결 테스트용)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: moneyflow-weekly
+  cancel-in-progress: false
+
+jobs:
+  report:
+    if: ${{ !inputs.notify_latest }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      ran: ${{ steps.run.outputs.ran }}
+      deploy: ${{ steps.upload.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: 의존성 설치
+        run: pip install -r requirements.txt
+
+      # 새 13F만 받아 data/13f 에 보관 → 계산 → docs/moneyflow 갱신 → 주간 기록·신호 기록장
+      - name: 수집·계산
+        id: run
+        env:
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+          IN_FORCE: ${{ inputs.force }}
+          IN_FAST: ${{ inputs.fast }}
+        run: |
+          ARGS=()
+          [[ "$IN_FORCE" == "true" ]] && ARGS+=(--force)
+          [[ "$IN_FAST" == "true" ]] && ARGS+=(--fast)
+          python -m moneyflow.main run "${ARGS[@]}"
+
+      - name: 결과 커밋
+        id: commit
+        if: steps.run.outputs.ran == 'true'
+        run: |
+          git config user.name "moneyflow-bot"
+          git config user.email "moneyflow-bot@users.noreply.github.com"
+          git add docs/moneyflow docs/data/moneyflow_record.csv
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git commit -m "돈의 흐름 주간 리포트 ($(TZ=Asia/Seoul date +%F))"
+          # 국장·COT 봇이 같은 시간에 커밋할 수 있어 받아서 다시 올린다
+          for i in 1 2 3 4; do
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push && break
+            sleep $((i * 5))
+          done
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: 텔레그램 메시지 미리보기 (dry_run)
+        if: inputs.dry_run && steps.run.outputs.ran == 'true'
+        run: python -m moneyflow.notify --dry-run
+
+      - name: Pages 아티팩트 업로드
+        id: upload
+        if: steps.commit.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: report
+    if: needs.report.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  notify:
+    needs: [report, deploy]
+    if: always() && !inputs.dry_run && (inputs.notify_latest || needs.report.result == 'failure' || needs.deploy.result == 'failure' || needs.report.outputs.ran == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}   # 방금 커밋된 주간 기록 포함
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: 텔레그램 전송
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          FAILED: ${{ needs.report.result == 'failure' || needs.deploy.result == 'failure' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ "$FAILED" == "true" ]]; then
+            python -m moneyflow.notify --failure "$RUN_URL"
+          else
+            python -m moneyflow.notify
+          fi
