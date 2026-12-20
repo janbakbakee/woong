@@ -29,6 +29,10 @@ on:
         description: "합성 데이터로 장 전·장중·장 마감 메시지 양식만 텔레그램 전송 (분석·커밋 없음)"
         type: boolean
         default: false
+      backfill_flows:
+        description: "전 후보 종목 외국인·기관 수급 6개월치를 한 번 채움 (평일 15:40 이후 실행, 텔레그램 없음)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # 장 마감 웹페이지(docs/kstock) 커밋
@@ -128,6 +132,11 @@ jobs:
             python -m kstock.main --demo --dry-run
             exit 0
           fi
+          if [ "${{ inputs.backfill_flows }}" = "true" ]; then
+            echo "session=close" >> "$GITHUB_OUTPUT"   # 커밋 단계 사용 (메시지 파일이 없어 전송은 안 됨)
+            python -m kstock.main --backfill-flows 130
+            exit 0
+          fi
           if [ "${{ inputs.site_only }}" = "true" ]; then
             echo "session=close" >> "$GITHUB_OUTPUT"   # 아래 커밋·배포 단계 사용 (메시지 파일이 없어 전송은 안 됨)
             python -m kstock.main --rebuild-site
@@ -173,10 +182,10 @@ jobs:
 
       # 전송 완료 표시 → 늦게 도착한 예약 실행이 같은 메시지를 다시 보내지 않게 함
       - name: 전송 완료 표시
-        if: ${{ success() && !inputs.dry_run && !inputs.demo && !inputs.site_only }}
+        if: ${{ success() && !inputs.dry_run && !inputs.demo && !inputs.site_only && !inputs.backfill_flows }}
         run: mkdir -p work/sent && date -u > work/sent/at
       - name: 전송 완료 기록
-        if: ${{ success() && !inputs.dry_run && !inputs.demo && !inputs.site_only }}
+        if: ${{ success() && !inputs.dry_run && !inputs.demo && !inputs.site_only && !inputs.backfill_flows }}
         uses: actions/cache/save@v4
         continue-on-error: true   # 같은 키가 이미 있으면(수동 재실행) 저장 실패는 무시
         with:

@@ -477,6 +477,37 @@ def send_telegram(text: str) -> bool:
     return True
 
 
+def backfill_flows(client, stocks: list[kis_mod.Stock], today: str, days: int = site.KEEP_HIST) -> dict[str, list]:
+    """후보 종목마다 투자자 일별 API를 날짜를 거슬러 반복 조회해 최근 days 거래일 수급을 모은다 (1회성 백필).
+    KIS 종목별 투자자 일별 API는 평일 00:00~15:40 조회가 안 되므로 장 마감 뒤에 돌린다."""
+    def one(s: kis_mod.Stock):
+        got, ymd = {}, today
+        for _ in range(days // 20 + 3):
+            rows = client.investor_daily(s.code, ymd)
+            new = [r for r in rows if r["stck_bsop_date"] not in got]
+            if not new:
+                break
+            got.update({r["stck_bsop_date"]: r for r in new})
+            if len(got) >= days:
+                break
+            oldest = min(got)
+            ymd = (datetime.strptime(oldest, "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")
+        rows = sorted(got.values(), key=lambda r: r["stck_bsop_date"], reverse=True)[:days]
+        return s.code, site.flow_series(rows)
+
+    def safe(s):
+        try:
+            return one(s)
+        except Exception as e:
+            log.warning("백필 %s %s: %s", s.code, s.name, e)
+            return s.code, []
+    pool = candidates(stocks)
+    log.info("수급 백필 %d종목 · %d거래일", len(pool), days)
+    with ThreadPoolExecutor(WORKERS) as ex:
+        out = dict(ex.map(safe, pool))
+    return {k: v for k, v in out.items() if v}
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     ap = argparse.ArgumentParser()
@@ -487,6 +518,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--send", metavar="MSG_JSON", help="저장된 메시지만 전송 (웹페이지 배포 뒤에 보낼 때)")
     ap.add_argument("--rebuild-site", action="store_true", help="분석 없이 저장된 데이터로 웹페이지만 다시 생성")
     ap.add_argument("--demo", action="store_true", help="합성 데이터로 장 전·장중·장 마감 메시지 양식 미리보기")
+    ap.add_argument("--backfill-flows", type=int, metavar="DAYS", help="전 후보 종목 수급 이력을 DAYS 거래일만큼 거슬러 채움 (1회성)")
     a = ap.parse_args(argv)
     if a.demo:
         from . import demo
@@ -515,6 +547,11 @@ def main(argv: list[str] | None = None) -> int:
     client = kis_mod.KIS()
     now = datetime.now(KST)
     today = now.strftime("%Y%m%d")
+    if a.backfill_flows:
+        hist = backfill_flows(client, kis_mod.load_master(), today, min(a.backfill_flows, site.KEEP_HIST))
+        site.update_flow_history(SITE, max((v[-1][0] for v in hist.values()), default=today), hist)
+        log.info("수급 이력 저장: %d종목", len(hist))
+        return 0
     if not a.force and not client.is_open(today):
         log.info("휴장일 %s — 건너뜀", today)
         return 0
