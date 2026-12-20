@@ -14,6 +14,8 @@ from jinja2 import Environment, FileSystemLoader
 from . import score as sc
 
 KEEP = 10                       # 보관 거래일 (2주)
+KEEP_FLOWS = 60                 # 전 종목 수급 보관 거래일 (약 3개월)
+KEEP_HIST = 130                 # 종목별 일별 외국인·기관 순매수 이력 보관 거래일 (약 6개월)
 PARTS_MAX = {"수급": 35, "거래량·캔들": 25, "추세·위치": 25, "재무": 15}
 UP, DOWN = "#d62d2d", "#1f5fd1"  # 한국식: 상승 빨강, 하락 파랑
 WEEKDAY = "월화수목금토일"
@@ -90,6 +92,52 @@ def save_day(root: Path, ref: str, picks: dict, ctx: dict, stats: dict, dart_on:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     (root / "intraday.json").unlink(missing_ok=True)
+    return path
+
+
+def flow_record(stock, rows: list[dict]) -> dict:
+    """조회한 종목 한 개의 외국인·기관 순매수 요약 (조건 통과 여부와 무관, 금액은 억원). rows는 최신 먼저."""
+    def amt(rs, inst=False):
+        return round(sum((sc._inst(r) if inst else _f(r, "frgn_ntby_qty")) * _f(r, "stck_clpr") for r in rs) / sc.EOK, 1)
+    return {"code": stock.code, "name": stock.name, "market": stock.market, "sector": stock.sector,
+            "mcap": stock.mcap, "close": _f(rows[0], "stck_clpr"), "chg": _f(rows[0], "prdy_ctrt"),
+            "f1": amt(rows[:1]), "i1": amt(rows[:1], True), "f5": amt(rows[:5]), "i5": amt(rows[:5], True),
+            "f20": amt(rows[:20]), "i20": amt(rows[:20], True), "_s": flow_series(rows)}
+
+
+def flow_series(rows: list[dict]) -> list[list]:
+    """[[날짜, 외국인 억원, 기관 억원], ...] 오래된 날 먼저."""
+    return [[r["stck_bsop_date"], round(_f(r, "frgn_ntby_qty") * _f(r, "stck_clpr") / sc.EOK, 1),
+             round(sc._inst(r) * _f(r, "stck_clpr") / sc.EOK, 1)] for r in reversed(rows)]
+
+
+def update_flow_history(root: Path, ref: str, series: dict[str, list]) -> Path:
+    """docs/kstock/flows/history.json 에 종목별 일별 수급을 날짜 기준으로 합치고 최근 KEEP_HIST 거래일만 남긴다."""
+    path = root / "flows" / "history.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    d = old.get("d", {})
+    for code, rows in series.items():
+        m = {x[0]: x for x in d.get(code, [])}
+        m.update({x[0]: x for x in rows})
+        d[code] = [m[k] for k in sorted(m)][-KEEP_HIST:]
+    path.write_text(json.dumps({"updated": max(ref, old.get("updated", "")), "unit": "억원", "d": d},
+                               ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return path
+
+
+def save_flows(root: Path, ref: str, flows: list[dict]) -> Path:
+    """장 마감 때 조회한 전 후보 종목의 수급 (대형주·순매도 포함) → docs/kstock/flows/<기준일>.json.
+    자금 흐름 대시보드용. 최근 KEEP_FLOWS 거래일만 남긴다."""
+    d = root / "flows"
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / f"{ref}.json"
+    update_flow_history(root, ref, {x["code"]: x["_s"] for x in flows if x.get("_s")})
+    flows = [{k: v for k, v in x.items() if k != "_s"} for x in flows]
+    path.write_text(json.dumps({"date": ref, "unit": "억원", "stocks": sorted(flows, key=lambda x: x["code"])},
+                               ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    for old in sorted(d.glob("2*.json"), reverse=True)[KEEP_FLOWS:]:
+        old.unlink()
     return path
 
 

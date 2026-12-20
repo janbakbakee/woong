@@ -1,6 +1,7 @@
 """kstock 합성 데이터 테스트 (네트워크·API 키 불필요)."""
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 
 from kstock import extras, kis, main, score as sc, signals as sg, site
@@ -506,3 +507,52 @@ def test_reasons_from_facts():
     assert w[2].startswith("🔗 업종 동반: 같은 업종 3종목") and len(w) == 4
     q = sc.analyze(mk("4"), _rows(), _index())
     assert all(not x.startswith(("📢", "📈", "🔗")) for x in main.reasons(q, [q]))
+
+
+def test_run_collects_flows_for_all_scanned_and_save_flows_prunes(tmp_path):
+    mk = lambda code, name, market="KOSPI": kis.Stock(code, name, market, 20000, 100, 15, True, 1e11)
+    a, b, stale = mk("000001", "가"), mk("000002", "나", "KOSDAQ"), mk("000006", "정지")
+    data = {"000001": _rows(), "000002": _rows(), "000006": _rows(start=date(2026, 10, 8))}
+    ctx = main.market_context(FakeKIS(data), "close", "20261009")
+    flows = []
+    main.run("close", FakeKIS(data), [a, b, stale], ctx, news=lambda n: [], today="20261009", flows=flows)
+    assert sorted(f["code"] for f in flows) == ["000001", "000002"]  # 기준일 불일치는 빠짐
+    f = flows[0]
+    assert {"f1", "i1", "f5", "i5", "f20", "i20", "close", "mcap", "market"} <= set(f)
+    for i in range(site.KEEP_FLOWS + 2):
+        site.save_flows(tmp_path, f"2026{i:04d}", flows)
+    files = sorted((tmp_path / "flows").glob("2*.json"))  # history.json 제외
+    assert len(files) == site.KEEP_FLOWS and files[-1].stem == f"2026{site.KEEP_FLOWS + 1:04d}"
+    assert json.loads(files[-1].read_text(encoding="utf-8"))["unit"] == "억원"
+
+
+def test_save_flows_keeps_daily_history_and_strips_series(tmp_path):
+    s = kis.Stock("000001", "가", "KOSPI", 20000, 100, 15, True, 1e11)
+    rec = site.flow_record(s, _rows(n=30))
+    assert rec["_s"][0][0] < rec["_s"][-1][0] and len(rec["_s"]) == 30  # 오래된 날 먼저
+    site.save_flows(tmp_path, "20261009", [rec])
+    day = json.loads((tmp_path / "flows" / "20261009.json").read_text(encoding="utf-8"))
+    assert "_s" not in day["stocks"][0]
+    h = json.loads((tmp_path / "flows" / "history.json").read_text(encoding="utf-8"))
+    assert len(h["d"]["000001"]) == 30 and h["updated"] == "20261009"
+    # 다음 날 합치기: 겹치는 날짜는 새 값, 보관 한도 넘으면 오래된 날부터 버림
+    site.update_flow_history(tmp_path, "20261010", {"000001": [["20261010", 1.0, 2.0]] + [[f"2027{i:04d}", 0, 0] for i in range(site.KEEP_HIST)]})
+    h = json.loads((tmp_path / "flows" / "history.json").read_text(encoding="utf-8"))
+    assert len(h["d"]["000001"]) == site.KEEP_HIST and h["d"]["000001"][0][0] > "20261010"
+
+
+class PagedKIS:
+    """날짜를 넘기면 그 날짜 이전 30거래일만 돌려주는 KIS 흉내 (실제 API처럼)."""
+    def __init__(self, rows):
+        self.rows, self.calls = rows, 0
+
+    def investor_daily(self, code, ymd):
+        self.calls += 1
+        return [r for r in self.rows if r["stck_bsop_date"] <= ymd][:30]
+
+
+def test_backfill_flows_pages_back_until_days():
+    s = kis.Stock("000001", "가", "KOSPI", 20000, 100, 15, True, 1e11)
+    fake = PagedKIS(_rows(n=200))
+    out = main.backfill_flows(fake, [s], "20261009", days=130)
+    assert len(out["000001"]) == 130 and out["000001"][-1][0] == "20261009" and fake.calls == 5
