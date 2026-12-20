@@ -1,0 +1,194 @@
+"""한국: kstock이 매일 저장하는 수급으로 화면용 kr.json·테마 추이를 만들고, 원자료를 영구 보관한다.
+
+- docs/kstock/data/<날짜>.json   추천 종목(목표가·점수·근거 포함), 최근 10거래일만 남음
+- docs/kstock/flows/history.json  전 후보 종목 일별 외국인·기관 순매수(억원), 최근 130거래일
+- docs/kstock/flows/<날짜>.json   전 후보 종목 요약(종목명·업종·5/20일 합계), 최근 60거래일
+보관: data/kr_flows/YYYYMM.csv.gz (종목·날짜·외국인·기관), data/kr_picks.csv (추천 기록, 검증용)
+"""
+from __future__ import annotations
+
+import csv
+import gzip
+import io
+import json
+import statistics as stx
+from collections import defaultdict
+from pathlib import Path
+
+from . import config
+from .krmap import KR_YAHOO, T
+
+
+def _load(p: Path):
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def latest_flows(ks: Path) -> dict | None:
+    fs = sorted((ks / "flows").glob("2*.json"))
+    return _load(fs[-1]) if fs else None
+
+
+def history(ks: Path) -> dict:
+    p = ks / "flows" / "history.json"
+    return _load(p) if p.exists() else {"updated": None, "d": {}}
+
+
+def _sum(fs: list, n: int, idx: int) -> float:
+    return round(sum(x[idx] for x in fs[-n:]), 1)
+
+
+def build_kr(ks: Path) -> dict:
+    """추천 종목 + 분류표(T)에 있는 대형주를 합쳐 화면용 kr.json을 만든다."""
+    U: dict[str, dict] = {}
+    days: list[str] = []
+    for f in sorted((ks / "data").glob("2*.json")):
+        j = _load(f)
+        days.append(j["date"])
+        for m, md in j["markets"].items():
+            for p in md["picks"]:
+                s = p.get("series") or []
+                o = p.get("opinion") or {}
+                stg, th, _ = T.get(p["name"], (0, "기타", ""))
+                prev = U.get(p["code"], {}).get("days", [])
+                U[p["code"]] = dict(
+                    code=p["code"], name=p["name"], mkt=m, stage=stg, theme=th, date=j["date"], days=prev + [j["date"]],
+                    close=p["close"], chg=p["chg"], mcap=p["mcap"], f5=round(p["frgn5"], 1), i5=round(p["orgn5"], 1),
+                    f20=round(sum(x.get("f") or 0 for x in s[-20:]), 1), i20=round(sum(x.get("i") or 0 for x in s[-20:]), 1),
+                    score=p["score"], rank=p["rank"], tp=o.get("avg"),
+                    up=round(o["upside"], 1) if o.get("upside") is not None else None, ops=o.get("n"),
+                    sector=(p.get("profile") or {}).get("sector"), why=p.get("why", [])[:3], streak=p.get("streak"),
+                    fs=[[x["d"], x.get("f") or 0, x.get("i") or 0] for x in s])
+    H = history(ks)
+    lf = latest_flows(ks)
+    meta = {x["code"]: x for x in (lf or {}).get("stocks", [])}
+    code_of = {v.split(".")[0]: n for n, v in KR_YAHOO.items()}           # 코드 → 이름 (체인 대표 종목)
+    code_of.update({c: x["name"] for c, x in meta.items()})
+    for code, fs in H["d"].items():
+        if code in U:
+            U[code]["fs"] = fs
+            continue
+        name = code_of.get(code)
+        if not name or name not in T or T[name][0] == 0:
+            continue
+        x = meta.get(code, {})
+        mkt = x.get("market") or ("KOSDAQ" if KR_YAHOO.get(name, "").endswith(".KQ") else "KOSPI")
+        U[code] = dict(code=code, name=name, mkt=mkt, stage=T[name][0], theme=T[name][1], date=H["updated"], days=[],
+                       close=x.get("close"), chg=x.get("chg"), mcap=x.get("mcap"),
+                       f5=_sum(fs, 5, 1), i5=_sum(fs, 5, 2), f20=_sum(fs, 20, 1), i20=_sum(fs, 20, 2),
+                       score=None, rank=None, tp=None, up=None, ops=None, sector=x.get("sector"), why=[],
+                       streak=None, fs=fs, flow_only=True)
+    for s in U.values():           # 5·20일 합계는 이력 기준으로 다시 (추천 종목도 같은 기준)
+        if s["fs"]:
+            s.update(f5=_sum(s["fs"], 5, 1), i5=_sum(s["fs"], 5, 2), f20=_sum(s["fs"], 20, 1), i20=_sum(s["fs"], 20, 2))
+    return {"days": days, "stocks": list(U.values()), "fs_updated": H["updated"]}
+
+
+def kr_trend(kr: dict, n: int = 30) -> dict:
+    """테마별 외국인+기관 누적 순매수(억원), 최근 n거래일."""
+    days = sorted({x[0] for s in kr["stocks"] for x in s["fs"]})[-n:]
+    th: dict[str, dict] = defaultdict(lambda: defaultdict(float))
+    for s in kr["stocks"]:
+        if not s["stage"]:
+            continue
+        for d, f, i in s["fs"]:
+            if d in days:
+                th[s["theme"]][d] += f + i
+    out = {}
+    for t, m in th.items():
+        acc, run = [], 0.0
+        for d in days:
+            run += m.get(d, 0)
+            acc.append(round(run, 1))
+        out[t] = acc
+    return {"days": days, "themes": out}
+
+
+def archive_flows(ks: Path, root: Path | None = None) -> int:
+    """history.json(130거래일만 유지)을 월별 csv.gz로 영구 보관. 반환: 갱신한 월 수."""
+    d = (root or config.DATA) / "kr_flows"
+    d.mkdir(parents=True, exist_ok=True)
+    by_month: dict[str, dict] = defaultdict(dict)
+    for code, fs in history(ks)["d"].items():
+        for day, f, i in fs:
+            by_month[day[:6]][(code, day)] = (f, i)
+    n = 0
+    for ym, rows in by_month.items():
+        p = d / f"{ym}.csv.gz"
+        old = {}
+        if p.exists():
+            with gzip.open(p, "rt", encoding="utf-8", newline="") as fh:
+                old = {(r["code"], r["date"]): (float(r["frgn"]), float(r["inst"])) for r in csv.DictReader(fh)}
+        merged = {**old, **rows}
+        if merged == old:
+            continue
+        buf = io.StringIO()
+        w = csv.writer(buf, lineterminator="\n")
+        w.writerow(["code", "date", "frgn", "inst"])
+        for (code, day) in sorted(merged):
+            f, i = merged[(code, day)]
+            w.writerow([code, day, f, i])
+        with open(p, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
+            gz.write(buf.getvalue().encode("utf-8"))
+        n += 1
+    return n
+
+
+PICK_FIELDS = ["date", "market", "code", "name", "rank", "close", "flow5"]
+
+
+def archive_picks(ks: Path, root: Path | None = None) -> list[dict]:
+    """kstock 추천 기록(10거래일만 남음)을 data/kr_picks.csv에 누적. 반환: 전체 기록."""
+    p = (root or config.DATA) / "kr_picks.csv"
+    rows = []
+    if p.exists():
+        with open(p, encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+    have = {(r["date"], r["code"]) for r in rows}
+    for f in sorted((ks / "data").glob("2*.json")):
+        j = _load(f)
+        for m, md in j["markets"].items():
+            for x in md["picks"]:
+                if (j["date"], x["code"]) not in have:
+                    rows.append({"date": j["date"], "market": m, "code": x["code"], "name": x["name"], "rank": x["rank"],
+                                 "close": x["close"], "flow5": round(x["frgn5"] + x["orgn5"], 1)})
+    rows.sort(key=lambda r: (r["date"], r["market"], int(r["rank"])))
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, PICK_FIELDS, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    return rows
+
+
+def bt_kr(picks: list[dict], closes: dict[str, dict[str, float]], index: dict[str, dict[str, float]]) -> dict:
+    """추천 종목을 추천일 종가에 샀다면 1·3·5·10거래일 뒤 지수 대비 초과수익. closes/index: {코드|시장: {날짜: 종가}}."""
+    TD = sorted(set(index.get("KOSPI", {})))
+    pos = {d: i for i, d in enumerate(TD)}
+
+    def fwd(series, d, n):
+        i = pos.get(d)
+        if i is None or i + n >= len(TD):
+            return None
+        a, b = series.get(d), series.get(TD[i + n])
+        return b / a - 1 if a and b else None
+
+    out = {"days": sorted({r["date"] for r in picks}), "n": {}}
+    for n in (1, 3, 5, 10):
+        rs, ex, top, elig = [], [], [], 0
+        for r in picks:
+            ir = fwd(index.get(r["market"], {}), r["date"], n)
+            if ir is None:
+                continue
+            elig += 1
+            x = fwd(closes.get(r["code"], {}), r["date"], n)
+            if x is None:
+                continue
+            rs.append(x)
+            ex.append(x - ir)
+            if int(r["rank"]) <= 3:
+                top.append(x - ir)
+        out["n"][n] = dict(elig=elig, cov=len(rs), avg=round(stx.mean(rs) * 100, 2) if rs else None,
+                           excess=round(stx.mean(ex) * 100, 2) if ex else None,
+                           win=round(sum(e > 0 for e in ex) / len(ex) * 100) if ex else None,
+                           top3_excess=round(stx.mean(top) * 100, 2) if top else None, top3_n=len(top))
+    return out

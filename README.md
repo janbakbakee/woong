@@ -120,3 +120,59 @@ python -m cot.main render            #   결과 렌더링
 python -m cot.main --date "2026년 7월 4주차" --force
 pytest -q                            # 합성 데이터 테스트 (네트워크 불필요)
 ```
+
+---
+
+# 돈의 흐름 주간 리포트 (moneyflow)
+
+한·미 자금이 **우량주 → 소부장 → 테마** 중 어디에 쌓이고 이동하는지 매주 토요일 아침 갱신합니다.
+대시보드: `https://janbakbakee.github.io/woong/moneyflow/` (탭: 흐름도 / 트리맵 / 이력 / 자세히)
+
+```
+토 08:00 KST  cron-job.org → workflow_dispatch (GitHub 예약 09:37·13:37은 백업, 오늘 기록이 있으면 건너뜀)
+ ├─ 미국 13F: 유명 기관 20곳 공시 목록 확인 → 새 분기만 받아 data/13f/YYYYQn.csv.gz 에 보관
+ │           분기별 테마·단계 흐름, 회전율→스타일(장기/중기/단기/퀀트), 추정 평균단가, 따라 사기 검증
+ ├─ 미국 시세·밸류: Yahoo 종가·캔들, SEC XBRL EPS(최근 4분기) → PER·PEG 판단, Form 4 최근 3개월 내부자 매수
+ ├─ 한국: kstock이 매일 저장한 외국인·기관 수급(docs/kstock/flows, data) → kr.json, 월별 보관
+ ├─ docs/moneyflow/*.json 갱신 → 주간 기록 reports/YYYY-MM-DD.json·.md, 신호 기록장 갱신 → 커밋·Pages 배포
+ └─ 텔레그램 요약 (새 13F가 나온 주는 🆕 표시, 4·13주 만기 신호 결과 포함). 실패하면 실패 알림, 지난 데이터는 그대로
+```
+
+## 보관 (영구)
+
+| 경로 | 내용 |
+|---|---|
+| `docs/moneyflow/data/13f/YYYYQn.csv.gz` | 분기별 20개 기관 보유 (기관·공시일·CUSIP·종목명·보유금액·주식 수) |
+| `docs/moneyflow/data/kr_flows/YYYYMM.csv.gz` | 종목별 일별 외국인·기관 순매수(억원). kstock 이력(130거래일)이 지워지기 전에 옮겨 둠 |
+| `docs/moneyflow/data/kr_picks.csv` | kstock 추천 기록 (한국 추천 검증용) |
+| `docs/moneyflow/reports/` | 주간 요약 JSON·마크다운 + `index.json` (이력 탭 목록) |
+| `docs/data/moneyflow_record.csv` | 신호 기록장: 매주 유입 상위 3테마와 대표 종목, 4주·13주 뒤 수익률·벤치마크(SPY·코스피) 대비 자동 기입 |
+
+시세(주가)는 저장하지 않고 매주 화면용 JSON만 덮어씁니다. 구글 시트 연동: `=IMPORTDATA("https://janbakbakee.github.io/woong/data/moneyflow_record.csv")`
+
+## 정시 실행 등록 (cron-job.org, 최초 1회)
+
+1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained token** 생성
+   (Repository access: `woong`만, Permissions → **Actions: Read and write**). 국장 알림용 토큰이 이미 있으면 그대로 써도 됩니다.
+2. cron-job.org → Create cronjob
+   - URL: `https://api.github.com/repos/janbakbakee/woong/actions/workflows/moneyflow-weekly.yml/dispatches`
+   - 일정: 매주 토요일 08:00, 시간대 Asia/Seoul
+   - Advanced → Request method **POST**, Headers
+     `Authorization: Bearer <토큰>`, `Accept: application/vnd.github+json`, `Content-Type: application/json`
+   - Request body: `{"ref":"claude/affectionate-cerf-hk9irm"}` (저장소 기본 브랜치)
+3. 테스트: Actions → **돈의 흐름 주간 리포트** → Run workflow → `notify_latest` 체크 → 텔레그램에 최신 요약이 오면 연결 완료.
+
+텔레그램은 COT·국장 알림과 같은 `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID` Secrets를 씁니다.
+SEC 요청용 연락처를 바꾸려면 저장소 변수(Variables) `SEC_USER_AGENT`에 `이름 이메일` 형식으로 넣습니다.
+
+## 로컬 실행
+
+```bash
+python -m moneyflow.main run --force          # 전체 (Form 4 포함 약 15분)
+python -m moneyflow.main run --force --fast   # Form 4 건너뜀 (약 3분)
+python -m moneyflow.notify --dry-run          # 텔레그램 메시지 미리보기
+```
+
+분류표: 미국 `moneyflow/themes_us.py`, 한국·밸류체인 `moneyflow/krmap.py`, 한글명 `moneyflow/names.py`.
+내부자 매수 장기 검증(`ins_bt.json`)은 SEC 대량 데이터셋으로 한 번 계산한 고정값입니다.
+13F는 롱 포지션만, 분기말 45일 뒤 공시라 늦은 정보입니다. 데이터 해석이며 투자 권유가 아닙니다.

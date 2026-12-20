@@ -1,0 +1,133 @@
+"""주 1회 실행: 수집 → 계산 → docs/moneyflow 갱신 → 주간 기록·신호 기록장.
+
+    python -m moneyflow.main run            # 이번 주 기록이 이미 있으면 건너뜀
+    python -m moneyflow.main run --force    # 다시 생성
+    python -m moneyflow.main run --fast     # Form 4(내부자, 10분 이상 걸림) 건너뛰고 지난 값 유지
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+
+from . import chains, config, korea, market, report, sec13f, us13f
+from .krmap import CH, KR_YAHOO
+
+log = logging.getLogger("moneyflow")
+KST = timezone(timedelta(hours=9))
+
+
+def _dump(name: str, obj) -> None:
+    config.DOCS.mkdir(parents=True, exist_ok=True)
+    (config.DOCS / name).write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+def _load(name: str):
+    p = config.DOCS / name
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+def _gh_output(**kv) -> None:
+    p = os.environ.get("GITHUB_OUTPUT")
+    if p:
+        with open(p, "a", encoding="utf-8") as f:
+            for k, v in kv.items():
+                f.write(f"{k}={v}\n")
+
+
+def run(force: bool = False, fast: bool = False) -> bool:
+    today = datetime.now(KST).date()
+    if (config.REPORTS / f"{today.isoformat()}.json").exists() and not force:
+        log.info("오늘(%s) 기록이 이미 있어 건너뜀 (--force로 다시 생성)", today)
+        _gh_output(ran="false")
+        return False
+
+    # 1) 미국 13F: 새 공시만 받아 data/13f/ 에 보관 → 전체 분기로 계산
+    added = sec13f.update()
+    Q, H, F = sec13f.load()
+    if len(Q) < 3:
+        raise SystemExit("13F 보관 분기가 3개 미만입니다")
+    cx = us13f.Ctx(Q, H)
+    bt = us13f.backtest(cx, F)
+    us = us13f.build_us(Q, H, F)
+    tickers = market.sec_tickers()
+    val = market.valuations(market.val_targets(us, tickers), tickers, today)
+    us13f.enrich(us, us13f.avg_cost(cx), val, bt)
+    sty = us13f.style_bt(cx, {f: x["style"] for f, x in us["funds"].items() if "style" in x})
+    log.info("13F: %d분기 · 기관 %d곳 · 종목 %d · 새 공시 %d건", len(Q), len(us["funds"]), len(us["stocks"]), len(added))
+
+    # 2) 미국 내부자 매수 (Form 4, 최근 3개월)
+    if fast and _load("form4.json"):
+        f4 = _load("form4.json")
+    else:
+        f4 = market.form4(sorted({s["t"] for s in us["stocks"].values() if s["t"] and s["stage"]}), tickers, today)
+
+    # 3) 한국: kstock 수급 → kr.json, 원자료 영구 보관
+    kr = korea.build_kr(config.KSTOCK)
+    korea.archive_flows(config.KSTOCK)
+    picks = korea.archive_picks(config.KSTOCK)
+
+    # 4) 시세 (화면용, 덮어씀)
+    us_syms = {k: s["val"]["y"] for k, s in us["stocks"].items() if s.get("val") and s["stage"]}
+    us_syms["SKHYNIX"] = "000660.KS"     # 13F의 SK하이닉스는 한국 상장 주가로 표시
+    kr_syms = {s["code"]: s["code"] + (".KQ" if s["mkt"] == "KOSDAQ" else ".KS") for s in kr["stocks"]}
+    daily, uo, ko = market.price_sets(us_syms, kr_syms, {"KR:" + n: y for n, y in KR_YAHOO.items()})
+    for s in kr["stocks"]:              # 대형주(수급만 있는 종목)는 종가를 시세에서 채움
+        if s.get("close") is None and ko.get(s["code"]):
+            s["close"] = ko[s["code"]][-1][4]
+
+    # 5) 한국 추천 검증 (추천일 종가 → n거래일 뒤, 지수 대비)
+    pick_codes = {r["code"]: r["code"] + (".KQ" if r["market"] == "KOSDAQ" else ".KS") for r in picks}
+    cl = {c: {d: v for d, v in market.net.closes(y, "1y")} for c, y in pick_codes.items()}
+    idx = {m: {d: v for d, v in market.net.closes(y, "1y")} for m, y in (("KOSPI", "^KS11"), ("KOSDAQ", "^KQ11"))}
+    btk = korea.bt_kr(picks, cl, idx)
+
+    # 6) 밸류체인·단계 간 주가 연결
+    ch = chains.chains(bt)
+    wk_syms = {t: config.YAHOO_FIX.get(t, t) for c in CH for tier in c["us"] for t in tier}
+    wk_syms = {k: v for k, v in wk_syms.items() if v}
+    wk_syms.update(KR_YAHOO)
+    ll = chains.leadlag(market.weekly(wk_syms), ch)
+
+    fx, fxd = market.fx_usdkrw()
+    px_dates = [v[-1][0] for v in uo.values() if v]
+    meta = {"built": datetime.now(KST).isoformat(timespec="minutes"), "week": today.isoformat(),
+            "fx": fx or (_load("meta.json") or {}).get("fx") or 1350, "fxd": fxd,
+            "px_date": max(px_dates) if px_dates else None, "kr_date": kr.get("fs_updated"),
+            "q13": max(f["cur"] for f in us["funds"].values()), "filed13": max(f["filed"] for f in us["funds"].values()),
+            "f4_to": f4.get("to"), "new13f": [{"fund": f, "ko": config.FUNDS[f][1], "q": q} for f, q in added]}
+    for name, obj in (("us.json", us), ("kr.json", kr), ("bt.json", bt), ("bt_kr.json", btk), ("chains.json", ch),
+                      ("leadlag.json", ll), ("form4.json", f4), ("daily.json", daily), ("krtrend.json", korea.kr_trend(kr)),
+                      ("style_bt.json", sty), ("usohlc.json", uo), ("krohlc.json", ko), ("meta.json", meta)):
+        _dump(name, obj)
+
+    # 7) 주간 기록 + 신호 기록장
+    s = report.summarize(today, us, kr, added)
+    report.write_report(s)
+    rows = report.add_signals(report.read_record(), s)
+    filled = report.evaluate(rows, today)
+    report.write_record(rows)
+    _dump("record.json", report.record_summary(rows))
+    log.info("주간 기록 %s 저장, 신호 결과 %d칸 기입", s["date"], filled)
+    _gh_output(ran="true", date=s["date"], new13f=len(added))
+    return True
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    ap = argparse.ArgumentParser(prog="moneyflow")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--force", action="store_true")
+    r.add_argument("--fast", action="store_true")
+    a = ap.parse_args(argv)
+    if a.cmd == "run":
+        run(a.force, a.fast)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
