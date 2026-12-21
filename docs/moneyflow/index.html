@@ -187,6 +187,7 @@ th:first-child,td:first-child{text-align:left}
 .kleg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.kleg>div{background:var(--soft);border-radius:8px;padding:6px 8px;font-size:11.5px;color:var(--mute);line-height:1.35}.kleg .kst{margin:0 0 3px;display:table}
 .kgrp{border-top:1px solid var(--line);padding:8px 0 4px}.kgrp:first-of-type{border-top:0;padding-top:2px}.kgrp .gh{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800}.kgrp .gh .kst{margin:0;font-size:12px;padding:2px 7px}.kgrp .gt{font-size:12px;color:var(--mute);margin:3px 0 4px}
 .kgrp .gl{display:grid;grid-template-columns:1fr 1fr;gap:4px}.kgrp .gl button{display:flex;justify-content:space-between;gap:4px;align-items:baseline;border:1px solid var(--line);border-radius:8px;background:#fff;padding:5px 7px;font:inherit;font-size:12.5px;text-align:left;color:inherit;min-height:34px;cursor:pointer}.kgrp .gl button b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kgrp .gl button span{font-size:11.5px;white-space:nowrap}
+.kgrp .gl2{font-size:13.5px;line-height:1.9;margin:4px 0 2px}.kgrp .kn{border:0;background:none;padding:0;font:inherit;color:inherit;font-weight:700;cursor:pointer;text-align:left}.kgrp .kn span{font-weight:600}.kgrp .sep{color:var(--mute)}.kgrp .kx{border:1px solid var(--line);border-radius:999px;background:var(--soft);font:inherit;font-size:12px;font-weight:800;color:var(--ink);padding:2px 9px;min-height:28px;cursor:pointer}
 .kgrp details summary{font-size:12px;font-weight:700;color:var(--mute);padding:4px 0;cursor:pointer}
 .kpn{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12px;color:var(--mute);margin:0}.kpn b{color:var(--ink);white-space:nowrap}.kpn .on{color:var(--ink);font-weight:700}
 .fpick{margin:0 0 10px;font-size:13.5px}.fpick summary{color:var(--mute);font-weight:700;cursor:pointer;min-height:32px;display:flex;align-items:center}
@@ -225,8 +226,8 @@ footer{color:var(--mute);font-size:12px;padding:20px 0 40px;border-top:1px solid
   <p class="basis" id="mBasis"></p>
   <details class="newbar" id="newbar" hidden></details>
   <div class="concl" id="mConcl"></div>
-  <div id="styMap"></div>
   <div id="kGroups" hidden></div>
+  <div id="styMap"></div>
   <div class="dir" id="vmode" style="margin:0 0 12px"><button data-v="theme" aria-pressed="true">테마로 보기</button><button data-v="stage" aria-pressed="false">단계로 보기</button></div>
   <div id="stageSlot"></div>
   <div class="mrow" id="themeTop"><div class="dir" id="dir" style="margin:0"><button data-d="in" aria-pressed="true">돈이 들어간 곳</button><button data-d="out" aria-pressed="false">돈이 빠진 곳</button></div><span style="display:inline-flex;align-items:center;gap:6px;font-size:12px" class="mute">카드 차트 기간 <span class="rng" id="mrng" role="group" aria-label="카드 주가 차트 기간"><button data-n="21" aria-pressed="false">1개월</button><button data-n="63" aria-pressed="true">3개월</button><button data-n="999" aria-pressed="false">6개월</button></span></span></div>
@@ -431,10 +432,12 @@ function krBar(){const nd=kND();return `<div class="sty" role="group" aria-label
   <div class="kbox"><dl class="kdl"><dt>대상</dt><dd>kstock 추천 종목 + 분류표 대형주(삼성전자·SK하이닉스·한화에어로스페이스 등)</dd><dt>순매도</dt><dd>분류표에 있는 종목만 보임</dd><dt>기준일</dt><dd>수급 ${KR.fs_updated?ymd(KR.fs_updated):'데이터 없음'}</dd></dl></div>`}
 /* 흐름 단계별 종목 묶음 (한국) */
 function renderKGroups(){const el=$('#kGroups');if(st.m==='us'){el.hidden=true;el.innerHTML='';return}el.hidden=false;
-  const R=krAgg().filter(r=>r.stage),T=thSum(R),N=8;
+  const R=krAgg().filter(r=>r.stage),T=thSum(R),N=6,IC={start:'🟢',in:'🟢',out:'🔴',sell:'🔴'};
+  const won=x=>{const a=Math.abs(x),s=x<0?'−':'+';return a>=1e4?`${s}${Math.floor(a/1e4)}조${Math.round(a%1e4)?' '+Math.round(a%1e4).toLocaleString()+'억':''}`:`${s}${Math.round(a).toLocaleString()}억`};
   const g=Object.keys(KST).map(k=>{const rs=R.filter(r=>r.kst===k).sort((a,b)=>k==='start'||k==='in'?b.a5-a.a5:a.a5-b.a5),ts=T.filter(t=>thState(t)===k).map(t=>t.theme);return {k,rs,ts}});
-  const it=r=>`<button data-k="${esc(r.k)}"><b>${esc(r.name)}</b><span class="num ${cls(r.a5)}">5일 ${eok(r.a5)}</span></button>`;
-  el.innerHTML=`<div class="kbox"><h4>흐름 단계별 종목 <span style="font-weight:500">· ${KINV[st.kInv]} · 수급 ${KR.fs_updated?ymd(KR.fs_updated):'데이터 없음'} 기준 · 5일 순매수 큰 순</span></h4>${g.map(({k,rs,ts})=>`<div class="kgrp"><div class="gh"><span class="kst ${KST[k][1]}">${KST[k][0]}</span><span>${rs.length}종목</span></div><div class="gt">테마: ${ts.length?ts.map(esc).join(', '):'없음'}</div>${rs.length?`<div class="gl">${rs.slice(0,N).map(it).join('')}</div>${rs.length>N?`<details><summary>${rs.length-N}종목 더 보기 ▾</summary><div class="gl">${rs.slice(N).map(it).join('')}</div></details>`:''}`:'<p class="mute" style="font-size:12px;margin:0">해당 종목 없음</p>'}</div>`).join('')}<p class="note" style="margin:6px 0 0">눌러서 종목 상세(캔들·외국인/기관 일별 순매수)를 볼 수 있습니다. 데이터 해석이며 투자 권유가 아닙니다.</p></div>`;
+  const it=r=>`<button class="kn" data-k="${esc(r.k)}">${esc(r.name)} <span class="num ${cls(r.a5)}">${won(r.a5)}</span></button>`;
+  el.innerHTML=`<div class="kbox"><h4>흐름 단계별 종목 <span style="font-weight:500">· ${KINV[st.kInv]} · 수급 ${KR.fs_updated?ymd(KR.fs_updated):'데이터 없음'} 기준 · 금액은 5일 순매수</span></h4>${g.map(({k,rs,ts})=>`<div class="kgrp"><div class="gh">${IC[k]} <span class="kst ${KST[k][1]}">${KST[k][0]}</span><span>(${rs.length})</span></div><div class="gl2">${rs.length?rs.slice(0,N).map(it).join('<span class="sep">, </span>'):'<span class="mute">해당 종목 없음</span>'}${rs.length>N?`<span class="more" hidden><span class="sep">, </span>${rs.slice(N).map(it).join('<span class="sep">, </span>')}</span> <button class="kx" aria-expanded="false" data-n="${rs.length-N}">외 ${rs.length-N}종목 ▾</button>`:''}</div><div class="gt">테마: ${ts.length?ts.map(esc).join(', '):'없음'}</div></div>`).join('')}<p class="note" style="margin:6px 0 0">"외 N종목"을 누르면 나머지가 펼쳐지고, 종목을 누르면 상세(캔들·외국인/기관 일별 순매수)가 열립니다. 데이터 해석이며 투자 권유가 아닙니다.</p></div>`;
+  el.querySelectorAll('.kx').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();const m=b.previousElementSibling,op=m.hidden;m.hidden=!op;b.setAttribute('aria-expanded',op);b.textContent=op?'접기 ▴':`외 ${b.dataset.n}종목 ▾`}));
   el.onclick=e=>{const b=e.target.closest('button[data-k]');if(b)openStockM(b.dataset.k)}}
 function renderStyleBars(){for(const id of ['#styMap','#fundChips','#styTree']){const el=$(id),op=el.querySelector('details')?.open;el.hidden=false;el.innerHTML=st.m==='us'?styleBar():krBar();if(op&&el.querySelector('details'))el.querySelector('details').open=true}}
 function styClick(e){const b=e.target.closest('button');if(!b||!this.contains(b))return;
