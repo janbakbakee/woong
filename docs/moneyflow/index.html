@@ -967,6 +967,8 @@ try{if(localStorage.getItem('mfpc'))setPC(true)}catch(e){}
 const KDQ=(new URLSearchParams(location.search).get('kd')||'').replace(/[^0-9]/g,'').slice(0,8);
 Promise.all(['us.json','kr.json','bt.json','bt_kr.json','chains.json','leadlag.json','form4.json','daily.json','krtrend.json','ins_bt.json','style_bt.json','krohlc.json','usohlc.json','meta.json','reports/index.json','record.json'].map(J)).then(async([a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p])=>{SB=k;KO=l;UO=m;META=n;RIDX=o;REC=p;if(META?.fx){FX=META.fx;FXD=META.fxd||FXD}fillMeta();
   US=a;KR=b;BT=c;BTK=d;CH=e;LL=f;F4=g;DY=h;KT=i;IB=j;
+  /* 첫 화면 기본: 평일(한국 시간 월~금)은 한국 일일 흐름, 주말은 미국 주간. 직접 토글하면 그대로 유지 */
+  {const wd=new Date(Date.now()+9*3600e3).getUTCDay();if(wd>=1&&wd<=5){st.m='kr';$('#mkt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m==='kr'))}}
   if(KDQ){const z=await J(`kr_days/${KDQ}.json`);if(z?.kr){KR=z.kr;KT=z.krtrend||KT;const cut=r=>r.filter(x=>String(x[0]).replace(/-/g,'')<=KDQ);
     for(const s of KR.stocks){if(KO?.[s.code])KO[s.code]=cut(KO[s.code]);if(DY?.[s.code])DY[s.code]=cut(DY[s.code])}
     st.m='kr';$('#mkt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m==='kr'));
