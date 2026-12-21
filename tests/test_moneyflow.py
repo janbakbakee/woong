@@ -176,3 +176,27 @@ def test_summary_record_and_message(tmp_path):
     msg = notify.message(s, mat)
     assert "🆕 13F 새 공시: 버크셔 해서웨이" in msg and "🇺🇸 돈이 지금" in msg and "4주 +10.0%" in msg
     assert "투자 권유가 아닙니다" in msg
+
+
+def test_kr_daily_snapshot_changes_and_prune(tmp_path):
+    from datetime import date
+    from moneyflow import krdaily
+    st = lambda code, state, f5: {"code": code, "name": "N" + code, "mkt": "KOSPI", "stage": 2, "theme": "T",
+                                  "state": state, "f5": f5, "i5": 0.0, "f20": 1.0, "i20": 1.0,
+                                  "f60": None, "i60": None, "f120": None, "i120": None}
+    krdaily.save_day({"fs_updated": "20261217", "stocks": [st("A", "out", -1), st("B", "in", 1), st("C", "start", 1)]}, tmp_path)
+    kr = {"fs_updated": "20261218", "stocks": [st("A", "start", 5), st("B", "out", -2), st("C", "in", 1),
+                                               {**st("D", "", 0), "stage": 0}]}
+    assert krdaily.save_day(kr, tmp_path) and not krdaily.save_day(kr, tmp_path)   # 같은 내용이면 다시 쓰지 않음
+    assert krdaily.has_day("20261218", tmp_path)
+    sm = krdaily.summary(tmp_path)
+    d = sm["days"][0]
+    assert d["d"] == "20261218" and d["n"] == {"start": 1, "in": 1, "out": 1, "sell": 0}
+    assert [x[0] for x in d["new_in"]] == ["A"] and [x[0] for x in d["new_out"]] == ["B"]   # D(미분류)는 기록 안 함
+    assert sm["days"][1]["new_in"] == [] and "새로 유입 시작 1종목" in krdaily.message(d, "L")
+    assert krdaily.message({**d, "new_in": [], "new_out": []}, "L") is None     # 바뀐 종목 없으면 보내지 않음
+    # 1년 보관: 2027-12-18 기준 → 20261217 행 삭제, 20261218은 남음
+    (tmp_path / "kr_picks.csv").write_text("date,market\n20261217,KOSPI\n20261218,KOSPI\n", encoding="utf-8")
+    assert korea.prune_old(date(2027, 12, 18), tmp_path) == 3 + 1
+    assert not krdaily.has_day("20261217", tmp_path) and krdaily.has_day("20261218", tmp_path)
+    assert korea.prune_old(date(2028, 12, 31), tmp_path) == 3 + 1 and not list((tmp_path / "kr_daily").glob("*.csv"))

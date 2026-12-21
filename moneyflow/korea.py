@@ -1,10 +1,10 @@
-"""한국: kstock이 매일 저장하는 수급으로 화면용 kr.json·테마 추이를 만들고, 원자료를 영구 보관한다.
+"""한국: kstock이 매일 저장하는 수급으로 화면용 kr.json·테마 추이를 만들고, 원자료를 1년(KEEP_DAYS) 보관한다.
 
 - docs/kstock/data/<날짜>.json   추천 종목(목표가·점수·근거 포함), 최근 10거래일만 남음
 - docs/kstock/flows/history.json  전 후보 종목 일별 외국인·기관 순매수(억원), 최근 130거래일
 - docs/kstock/flows/<날짜>.json   전 후보 종목 요약(종목명·업종·5/20일 합계), 최근 60거래일
 화면 기간: 5·20·60·120거래일 누계(이평선과 같은 기준). 이력이 기간보다 짧으면 None(데이터 없음).
-보관: data/kr_flows/YYYYMM.csv.gz (종목·날짜·외국인·기관), data/kr_picks.csv (추천 기록, 검증용)
+보관(오늘부터 1년 전까지, prune_old): data/kr_flows/YYYYMM.csv.gz (종목·날짜·외국인·기관), data/kr_picks.csv (추천 기록, 검증용), data/kr_daily/ (날짜별 흐름 상태)
 """
 from __future__ import annotations
 
@@ -234,3 +234,50 @@ def bt_kr(picks: list[dict], closes: dict[str, dict[str, float]], index: dict[st
                            win=round(sum(e > 0 for e in ex) / len(ex) * 100) if ex else None,
                            top3_excess=round(stx.mean(top) * 100, 2) if top else None, top3_n=len(top))
     return out
+
+
+KEEP_DAYS = 365     # 한국 보관 데이터는 오늘부터 1년 전까지만 남긴다 (사용자 요청 2026-12-21)
+
+
+def prune_old(today, root: Path | None = None, days: int = KEEP_DAYS) -> int:
+    """data/kr_flows·kr_daily·kr_picks.csv에서 (오늘 - days일)보다 오래된 날짜 행을 지운다. 반환: 지운 행 수."""
+    from datetime import timedelta
+    base = root or config.DATA
+    cut = (today - timedelta(days=days)).strftime("%Y%m%d")
+    n = 0
+    for p in sorted((base / "kr_flows").glob("*.csv.gz")):
+        if p.name[:6] > cut[:6]:
+            continue
+        with gzip.open(p, "rt", encoding="utf-8", newline="") as fh:
+            rows = list(csv.reader(fh))
+        keep = [r for r in rows[1:] if r[1] >= cut]
+        if len(keep) == len(rows) - 1:
+            continue
+        n += len(rows) - 1 - len(keep)
+        if not keep:
+            p.unlink()
+            continue
+        buf = io.StringIO()
+        csv.writer(buf, lineterminator="\n").writerows([rows[0]] + keep)
+        with open(p, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
+            gz.write(buf.getvalue().encode("utf-8"))
+    for p in sorted((base / "kr_daily").glob("*.csv")):
+        if p.stem.replace("-", "") > cut[:6]:
+            continue
+        lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+        keep = [x for x in lines[1:] if x[:8] >= cut]
+        if len(keep) == len(lines) - 1:
+            continue
+        n += len(lines) - 1 - len(keep)
+        if keep:
+            p.write_text("".join(lines[:1] + keep), encoding="utf-8")
+        else:
+            p.unlink()
+    p = base / "kr_picks.csv"
+    if p.exists():
+        lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+        keep = [x for x in lines[1:] if x[:8] >= cut]
+        if len(keep) < len(lines) - 1:
+            n += len(lines) - 1 - len(keep)
+            p.write_text("".join(lines[:1] + keep), encoding="utf-8")
+    return n

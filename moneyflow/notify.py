@@ -2,6 +2,7 @@
 
     python -m moneyflow.notify                 # 최신 주간 기록 전송
     python -m moneyflow.notify --failure URL   # 실패 알림
+    python -m moneyflow.notify --daily         # 한국 일일: 상태가 바뀐 종목이 있을 때만 전송
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from datetime import date
 
 import requests
 
-from . import config, korea, report
+from . import config, korea, krdaily, report
 
 log = logging.getLogger("moneyflow.notify")
 
@@ -72,9 +73,18 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--failure", metavar="RUN_URL")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--daily", action="store_true")
     a = ap.parse_args(argv)
     if a.failure:
-        text = f"⚠️ 돈의 흐름 주간 리포트 생성 실패\n지난 데이터는 그대로 두었습니다. 실행 로그를 확인해 주세요.\n🔗 {a.failure}"
+        what = "한국 수급 일일 업데이트" if a.daily else "돈의 흐름 주간 리포트 생성"
+        text = f"⚠️ {what} 실패\n지난 데이터는 그대로 두었습니다. 실행 로그를 확인해 주세요.\n🔗 {a.failure}"
+    elif a.daily:
+        p = config.DOCS / "kr_daily.json"
+        days = json.loads(p.read_text(encoding="utf-8"))["days"] if p.exists() else []
+        text = krdaily.message(days[0], f"{config.site_url()}/moneyflow/#hist") if days else None
+        if not text:
+            log.info("상태가 바뀐 종목이 없어 보내지 않습니다")
+            return 0
     else:
         idx = json.loads((config.REPORTS / "index.json").read_text(encoding="utf-8"))
         s = json.loads((config.REPORTS / f"{idx[0]['date']}.json").read_text(encoding="utf-8"))
