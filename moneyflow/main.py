@@ -1,6 +1,6 @@
 """주 1회 실행: 수집 → 계산 → docs/moneyflow 갱신 → 주간 기록·신호 기록장.
 
-    python -m moneyflow.main run            # 이번 주 기록이 이미 있으면 건너뜀
+    python -m moneyflow.main run            # 오늘·어제 기록이 이미 있으면 건너뜀
     python -m moneyflow.main run --force    # 다시 생성
     python -m moneyflow.main run --fast     # Form 4(내부자, 10분 이상 걸림) 건너뛰고 지난 값 유지
 """
@@ -40,8 +40,10 @@ def _gh_output(**kv) -> None:
 
 def run(force: bool = False, fast: bool = False) -> bool:
     today = datetime.now(KST).date()
-    if (config.REPORTS / f"{today.isoformat()}.json").exists() and not force:
-        log.info("오늘(%s) 기록이 이미 있어 건너뜀 (--force로 다시 생성)", today)
+    # 정시 실행은 일 20:00 KST, 백업은 일 21:37·월 01:37 KST라 어제(일) 기록도 이번 주 기록으로 본다
+    done = [d for d in (today, today - timedelta(days=1)) if (config.REPORTS / f"{d.isoformat()}.json").exists()]
+    if done and not force:
+        log.info("이번 주(%s) 기록이 이미 있어 건너뜀 (--force로 다시 생성)", done[0])
         _gh_output(ran="false")
         return False
 

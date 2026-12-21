@@ -72,7 +72,8 @@ def summarize(today: date, us: dict, kr: dict, added: list[tuple[str, str]]) -> 
     ur = sorted((r for r in us_rows(us) if r["stage"]), key=lambda r: -r["flow"])
     kr_ = sorted((r for r in kr_rows(kr) if r["stage"]), key=lambda r: -r["flow"])
     fq = [f["cur"] for f in us["funds"].values()]
-    y, w, _ = today.isocalendar()
+    # 월요일 새벽 백업 실행은 전날(일) 주간 리포트로 본다 (ISO 주는 월요일에 바뀜)
+    y, w, _ = (today - timedelta(days=1) if today.weekday() == 0 else today).isocalendar()
 
     def th(t):
         return {"theme": t["theme"], "stage": t["stage"], "flow": round(t["flow"]),
