@@ -2,10 +2,10 @@ name: 돈의 흐름 주간 리포트
 
 on:
   schedule:
-    # 정시 실행은 cron-job.org가 토 08:00 KST에 workflow_dispatch로 호출한다 (README 참고).
-    # GitHub 예약은 이 repo에서 수 시간 늦게 도착하는 일이 잦아 백업으로만 둔다. 오늘 기록이 있으면 코드에서 건너뜀.
-    - cron: "37 0 * * 6"   # 토 09:37 KST (백업)
-    - cron: "37 4 * * 6"   # 토 13:37 KST (백업)
+    # 정시 실행은 cron-job.org가 일 20:00 KST에 workflow_dispatch로 호출한다 (README 참고).
+    # GitHub 예약은 이 repo에서 수 시간 늦게 도착하는 일이 잦아 백업으로만 둔다. 오늘·어제 기록이 있으면 코드에서 건너뜀.
+    - cron: "37 12 * * 0"  # 일 21:37 KST (백업)
+    - cron: "37 16 * * 0"  # 월 01:37 KST (백업)
   workflow_dispatch:
     inputs:
       force:

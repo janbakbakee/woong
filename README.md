@@ -125,11 +125,11 @@ pytest -q                            # 합성 데이터 테스트 (네트워크 
 
 # 돈의 흐름 주간 리포트 (moneyflow)
 
-한·미 자금이 **우량주 → 소부장 → 테마** 중 어디에 쌓이고 이동하는지 매주 토요일 아침 갱신합니다.
+한·미 자금이 **우량주 → 소부장 → 테마** 중 어디에 쌓이고 이동하는지 매주 일요일 밤 갱신합니다.
 대시보드: `https://janbakbakee.github.io/woong/moneyflow/` (탭: 흐름도 / 트리맵 / 이력 / 자세히)
 
 ```
-토 08:00 KST  cron-job.org → workflow_dispatch (GitHub 예약 09:37·13:37은 백업, 오늘 기록이 있으면 건너뜀)
+일 20:00 KST  cron-job.org → workflow_dispatch (GitHub 예약 일 21:37·월 01:37은 백업, 오늘·어제 기록이 있으면 건너뜀)
  ├─ 미국 13F: 유명 기관 20곳 공시 목록 확인 → 새 분기만 받아 data/13f/YYYYQn.csv.gz 에 보관
  │           분기별 테마·단계 흐름, 회전율→스타일(장기/중기/단기/퀀트), 추정 평균단가, 따라 사기 검증
  ├─ 미국 시세·밸류: Yahoo 종가·캔들, SEC XBRL EPS(최근 4분기) → PER·PEG 판단, Form 4 최근 3개월 내부자 매수
@@ -156,7 +156,7 @@ pytest -q                            # 합성 데이터 테스트 (네트워크 
    (Repository access: `woong`만, Permissions → **Actions: Read and write**). 국장 알림용 토큰이 이미 있으면 그대로 써도 됩니다.
 2. cron-job.org → Create cronjob
    - URL: `https://api.github.com/repos/janbakbakee/woong/actions/workflows/moneyflow-weekly.yml/dispatches`
-   - 일정: 매주 토요일 08:00, 시간대 Asia/Seoul
+   - 일정: 매주 일요일 20:00, 시간대 Asia/Seoul
    - Advanced → Request method **POST**, Headers
      `Authorization: Bearer <토큰>`, `Accept: application/vnd.github+json`, `Content-Type: application/json`
    - Request body: `{"ref":"claude/affectionate-cerf-hk9irm"}` (저장소 기본 브랜치)
