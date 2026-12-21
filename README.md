@@ -150,7 +150,7 @@ pytest -q                            # 합성 데이터 테스트 (네트워크 
 한국 보관 데이터(`kr_flows`·`kr_daily`·`kr_picks.csv`)는 **오늘부터 1년 전까지만** 남기고 더 오래된 행은 실행 때마다 자동으로 지웁니다(`korea.prune_old`).
 
 ### 한국 일일 업데이트 (`moneyflow-daily.yml`)
-국장 수급 워크플로가 끝날 때마다 따라 실행되고, 장 마감 실행이 새 수급 날짜를 저장했을 때만 한국 부분(kr.json·한국 시세·테마 추이)을 다시 계산해 `kr_daily`에 하루치를 쌓고 배포합니다. 미국 13F는 건드리지 않습니다.
+국장 장 마감 실행(`kstock-daily.yml`) 안에서 수급 저장 직후 먼저 돌아 국장 메시지보다 먼저 텔레그램이 갑니다. `moneyflow-daily.yml`은 백업으로 국장 워크플로가 끝날 때마다 따라 실행되고(그날 기록이 있으면 건너뜀), 장 마감 실행이 새 수급 날짜를 저장했을 때만 한국 부분(kr.json·한국 시세·테마 추이)을 다시 계산해 `kr_daily`에 하루치를 쌓고 배포합니다. 미국 13F는 건드리지 않습니다.
 텔레그램은 전날보다 상태가 바뀐 종목(새로 유입 시작·새로 이탈)이 있을 때만 짧게 보냅니다. 주간 신호 기록장에는 넣지 않습니다.
 수동: Actions → **돈의 흐름 한국 일일** → Run workflow (`force`, `dry_run`). 로컬: `python -m moneyflow.main daily --force`, `python -m moneyflow.notify --daily --dry-run`.
 | `docs/moneyflow/reports/` | 주간 요약 JSON·마크다운 + `index.json` (이력 탭 목록) |
