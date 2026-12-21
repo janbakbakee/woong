@@ -1,8 +1,10 @@
 """주 1회 실행: 수집 → 계산 → docs/moneyflow 갱신 → 주간 기록·신호 기록장.
+평일 장 마감 뒤에는 한국 부분만 다시 계산하고 날짜별 흐름 상태를 쌓는다(daily).
 
     python -m moneyflow.main run            # 오늘·어제 기록이 이미 있으면 건너뜀
     python -m moneyflow.main run --force    # 다시 생성
     python -m moneyflow.main run --fast     # Form 4(내부자, 10분 이상 걸림) 건너뛰고 지난 값 유지
+    python -m moneyflow.main daily          # 한국만: 새 수급 날짜가 있을 때만 갱신 (--force로 다시)
 """
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ import os
 import sys
 from datetime import datetime, timedelta, timezone
 
-from . import chains, config, korea, market, report, sec13f, us13f
+from . import chains, config, korea, krdaily, market, report, sec13f, us13f
 from .krmap import CH, KR_YAHOO
 
 log = logging.getLogger("moneyflow")
@@ -70,6 +72,7 @@ def run(force: bool = False, fast: bool = False) -> bool:
     # 3) 한국: kstock 수급 → kr.json, 원자료 영구 보관
     kr = korea.build_kr(config.KSTOCK)
     korea.archive_flows(config.KSTOCK)
+    korea.prune_old(today)                  # 한국 보관 데이터는 1년만
     picks = korea.archive_picks(config.KSTOCK)
 
     # 4) 시세 (화면용, 덮어씀)
@@ -106,6 +109,8 @@ def run(force: bool = False, fast: bool = False) -> bool:
                       ("style_bt.json", sty), ("usohlc.json", uo), ("krohlc.json", ko), ("meta.json", meta)):
         _dump(name, obj)
 
+    _save_kr_daily(kr)
+
     # 7) 주간 기록 + 신호 기록장
     s = report.summarize(today, us, kr, added)
     report.write_report(s)
@@ -118,6 +123,54 @@ def run(force: bool = False, fast: bool = False) -> bool:
     return True
 
 
+def _save_kr_daily(kr: dict) -> dict:
+    """날짜별 한국 흐름 상태 보관 + 화면용 요약(kr_daily.json). 반환: 최신 날짜 요약."""
+    if (n := krdaily.backfill(kr)):
+        log.info("한국 일일 보관이 비어 있어 수급 이력으로 지난 %d거래일 상태를 채움", n)
+    krdaily.save_day(kr)
+    sm = krdaily.summary()
+    _dump("kr_daily.json", sm)
+    return sm["days"][0] if sm["days"] else {}
+
+
+def daily(force: bool = False) -> bool:
+    """한국 일일: kstock 수급 → kr.json·한국 시세·테마 추이 갱신, 날짜별 상태 보관. 미국 13F는 건드리지 않는다."""
+    H = korea.history(config.KSTOCK)
+    d = H.get("updated")
+    if not d:
+        raise SystemExit("kstock 수급 이력(docs/kstock/flows/history.json)이 없습니다")
+    if not _load("meta.json"):
+        raise SystemExit("주간 리포트를 먼저 한 번 실행해야 합니다 (meta.json 없음)")
+    if krdaily.has_day(d) and not force:
+        log.info("한국 수급 %s 기록이 이미 있어 건너뜀 (--force로 다시 생성)", d)
+        _gh_output(ran="false")
+        return False
+
+    kr = korea.build_kr(config.KSTOCK)
+    korea.archive_flows(config.KSTOCK)
+    korea.archive_picks(config.KSTOCK)
+    day = _save_kr_daily(kr)                # 상태 기록을 먼저 (아래 시세가 실패해도 남도록)
+    if (n := korea.prune_old(datetime.now(KST).date())):
+        log.info("1년 지난 한국 보관 데이터 %d행 삭제", n)
+    kr_syms = {s["code"]: s["code"] + (".KQ" if s["mkt"] == "KOSDAQ" else ".KS") for s in kr["stocks"]}
+    _, _, ko = market.price_sets({}, kr_syms, {})
+    old_ko = _load("krohlc.json") or {}
+    ko = {c: ko.get(c) or old_ko[c] for c in kr_syms if ko.get(c) or old_ko.get(c)}   # 시세 실패 종목은 지난 값
+    for s in kr["stocks"]:
+        if s.get("close") is None and ko.get(s["code"]):
+            s["close"] = ko[s["code"]][-1][4]
+    dy = _load("daily.json") or {}
+    dy.update({c: [[r[0], r[4]] for r in v] for c, v in ko.items()})
+    meta = _load("meta.json")
+    meta.update(kr_date=kr.get("fs_updated"), kr_built=datetime.now(KST).isoformat(timespec="minutes"))
+    for name, obj in (("kr.json", kr), ("krohlc.json", ko), ("daily.json", dy),
+                      ("krtrend.json", korea.kr_trend(kr)), ("meta.json", meta)):
+        _dump(name, obj)
+    log.info("한국 일일 %s: 새로 유입 시작 %d · 새로 이탈 %d", d, len(day.get("new_in", [])), len(day.get("new_out", [])))
+    _gh_output(ran="true", date=d, changed=len(day.get("new_in", [])) + len(day.get("new_out", [])))
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     ap = argparse.ArgumentParser(prog="moneyflow")
@@ -125,9 +178,13 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run")
     r.add_argument("--force", action="store_true")
     r.add_argument("--fast", action="store_true")
+    dl = sub.add_parser("daily")
+    dl.add_argument("--force", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "run":
         run(a.force, a.fast)
+    elif a.cmd == "daily":
+        daily(a.force)
     return 0
 
 

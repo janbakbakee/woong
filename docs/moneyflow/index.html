@@ -268,6 +268,7 @@ footer{color:var(--mute);font-size:12px;padding:20px 0 40px;border-top:1px solid
   <div class="mcard"><h3>주간 리포트</h3><div id="hWeeks" style="margin-top:6px"></div></div>
   <div class="mcard"><h3>미국 13F 분기별 흐름</h3><p class="note" style="margin:2px 0 8px">20개 기관 합계. 분기를 고르면 그 분기에 돈이 들어간·빠진 테마와 매수 상위 종목, 공시 뒤 따라 샀을 때 결과가 나옵니다.</p>
     <div class="sty" id="hQs" role="group" aria-label="분기"></div><div id="hQ"></div></div>
+  <div class="mcard"><h3>한국 일별 흐름 변화</h3><p class="note" style="margin:2px 0 8px">평일 장 마감 뒤 자동으로 하루씩 쌓입니다. 날짜를 누르면 그날 종목별 흐름 상태와 금액이 열립니다.</p><div id="hD"></div></div>
   <div class="mcard"><h3>한국 테마별 주간 수급 (외국인+기관)</h3><p class="note" style="margin:2px 0 8px" id="hKnote"></p><div class="scroll"><table id="hK" style="font-size:12.5px"></table></div></div>
   <div class="mcard"><h3>신호 기록 · 적중률</h3><div id="hRec"></div></div>
 </section>
@@ -709,6 +710,7 @@ function renderHist(){
    <b style="display:block;margin-top:10px;font-size:13.5px">매수 상위 종목</b>${r.top10.slice(0,8).map(([n,v,b,w],i)=>`<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0;border-top:1px solid var(--line)"><span><span class="mute num">${i+1}</span> ${esc(KO2[n.toUpperCase()]||n)} <span class="mute" style="font-size:12px">${whoTag(w,b+'곳 매수','',`${KO2[n.toUpperCase()]||n} 매수 기관`)}</span></span><b class="num up">${money(v*1e6)}</b></div>`).join('')}
    <div style="margin-top:8px;padding:8px 10px;background:var(--soft);border-radius:10px;font-size:13px">공시 뒤 유입 상위 3테마를 따라 샀다면 다음 분기: ${ex==null?'<span class="mute">아직 결과 없음(다음 분기 진행 중)</span>':`<b class="${cls(ex)}">${ex>0?'+':''}${ex.toFixed(1)}%p</b> (전체 보유 종목 평균 대비)`}</div>`;
   $('#hQs').onclick=e=>{const b=e.target.closest('button');if(b){st.hq=b.dataset.q;renderHist()}};
+  renderKD();
   // KR weekly theme flows
   const wkOf=d=>{const t=new Date(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6));t.setDate(t.getDate()-((t.getDay()+6)%7));return `${t.getMonth()+1}/${t.getDate()}`};
   const days=[...new Set(KR.stocks.flatMap(x=>(x.fs||[]).map(q=>q[0])))].sort(),W=[...new Set(days.map(wkOf))].slice(-12),TH={};
@@ -722,6 +724,33 @@ function renderHist(){
    <div class="scroll"><table style="font-size:13px"><thead><tr><th class="l">주</th><th class="l">신호 (유입 상위 테마)</th><th>4주 뒤</th><th>13주 뒤</th></tr></thead><tbody>${R.filter(r=>+r.rank===1).map(r=>`<tr><td class="l">${esc(r.date.slice(5).replace('-','/'))}<br><span class="mute">${r.market==='US'?'미국':'한국'}</span></td><td class="l">${esc(r.theme)}<br><span class="mute" style="font-size:11.5px">${esc(r.members.split(';').slice(0,3).map(krNm).join(', '))}</span></td><td>${cell(r,4)}</td><td>${cell(r,13)}</td></tr>`).join('')||'<tr><td colspan="4" class="mute">아직 기록 없음</td></tr>'}</tbody></table></div>
    <p class="note">매주 유입 상위 1~3테마의 대표 종목(최대 5개)을 신호 날 종가에 같은 비중으로 샀다고 보고, 4주·13주 뒤 수익률을 벤치마크와 비교해 자동으로 채웁니다. 표는 1순위 테마만, 전체는 CSV에 있습니다. 데이터 해석이며 투자 권유가 아닙니다.</p>`;
 }
+/* 한국 일별: kr_daily.json(최근 60거래일 요약) + data/kr_daily/YYYY-MM.csv(영구 보관, 그날 종목별) */
+let KD;const dow=d=>'일월화수목금토'[new Date(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6)).getDay()];
+function renderKD(){const el=$('#hD');if(!el)return;
+  if(KD===undefined){el.innerHTML='<p class="mute">불러오는 중…</p>';J('kr_daily.json').then(x=>{KD=x||null;renderKD()});return}
+  const D=KD?.days||[];if(!D.length){el.innerHTML='<p class="mute">데이터 없음 (첫 장 마감 실행 뒤부터 쌓입니다)</p>';return}
+  const nm=L=>L.slice(0,4).map(x=>esc(x[1])).join(', ')+(L.length>4?` 외 ${L.length-4}`:'');
+  const row=(x,i)=>`<button class="hd" data-d="${esc(x.d)}" style="display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 0;cursor:pointer">
+    <div class="h"><b>${+x.d.slice(4,6)}/${+x.d.slice(6)} (${dow(x.d)})</b>${i===0?'<span class="ntag n">최신</span>':''}</div>
+    <div class="mute" style="font-size:12.5px">유입 시작 <b class="up">${x.n.start}</b> · 유입 중 <b class="up">${x.n.in}</b> · 이탈 중 <b class="dn">${x.n.out}</b> · 유출 지속 <b class="dn">${x.n.sell}</b></div>
+    ${x.new_in.length?`<div style="font-size:13.5px"><b class="up">새로 유입 시작 ${x.new_in.length}</b> ${nm(x.new_in)}</div>`:''}${x.new_out.length?`<div style="font-size:13.5px"><b class="dn">새로 이탈 ${x.new_out.length}</b> ${nm(x.new_out)}</div>`:''}${!x.new_in.length&&!x.new_out.length?'<div class="mute" style="font-size:13px">전날과 상태가 같음</div>':''}</button>`;
+  el.innerHTML=D.slice(0,7).map(row).join('')+(D.length>7?`<details><summary class="mute" style="padding:8px 0;font-weight:700">이전 ${D.length-7}거래일 더 보기 ▾</summary>${D.slice(7).map((x,i)=>row(x,i+7)).join('')}</details>`:'')+
+    `<p class="note">상태 기준(5·20·60일 외국인+기관 비교)은 흐름도와 같습니다. 새로 유입 시작 = 전날 매도·없음 → 유입 시작, 새로 이탈 = 전날 유입 → 이탈 중·유출 지속. 원본: woong docs/moneyflow/data/kr_daily/ (월별 CSV). 자동 기록 시작(${KD.since?ymd(KD.since):'-'}) 전 날짜는 수급 이력으로 다시 계산한 값입니다.</p>`;
+  el.onclick=e=>{const b=e.target.closest('.hd');if(b)openKDay(b.dataset.d)}}
+function csvRows(t){const sp=l=>{const o=[];let c='',q=false;for(const ch of l){if(ch==='"')q=!q;else if(ch===','&&!q){o.push(c);c=''}else c+=ch}o.push(c);return o};
+  const L=t.trim().split(/\r?\n/),H=sp(L[0]);return L.slice(1).map(l=>Object.fromEntries(sp(l).map((v,i)=>[H[i],v])))}
+async function openKDay(d){const t=await fetch(`data/kr_daily/${d.slice(0,4)}-${d.slice(4,6)}.csv`).then(r=>r.ok?r.text():null).catch(()=>null);
+  const R=t?csvRows(t).filter(r=>r.date===d):[],day=(KD?.days||[]).find(x=>x.d===d)||{new_in:[],new_out:[]},title=`${+d.slice(4,6)}/${+d.slice(6)} (${dow(d)}) 한국 흐름 상태`;
+  const nw=new Set([...day.new_in,...day.new_out].map(x=>x[0]));
+  if(!R.length){openSheet(title,'<p class="mute">이 날의 기록을 불러오지 못했습니다 (데이터 없음).</p>');return}
+  const a=(r,p)=>r['f'+p]===''||r['i'+p]===''?null:+r['f'+p]+ +r['i'+p];
+  const amt=(v,lab)=>v==null?`<span class="mute">${lab} 데이터 없음</span>`:`${lab} <b class="num ${cls(v)}">${eok(v)}</b>`;
+  const grp=k=>{const L=R.filter(r=>r.state===k).sort((x,y)=>Math.abs(a(y,20)??0)-Math.abs(a(x,20)??0));if(!L.length)return '';
+    return `<p style="margin:12px 0 4px">${kBadge(k)} <b>${L.length}종목</b> <span class="mute" style="font-size:12px">${KST[k][2]}</span></p>`+L.map(r=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px;padding:6px 0;border-top:1px solid var(--line)"><span><b>${esc(r.name)}</b> <span class="mute">${esc(r.code)}</span>${nw.has(r.code)?' <span class="ntag n">새로</span>':''}<span class="mute" style="display:block;font-size:12px">${esc(r.stage)}단계 ${esc(r.theme)} · 외국인 20일 ${r.f20===''?'-':eok(+r.f20)} · 기관 20일 ${r.i20===''?'-':eok(+r.i20)}</span></span><span style="text-align:right;white-space:nowrap">${a(r,20)==null?'<span class="mute">20일 데이터 없음</span>':`20일 <b class="num ${cls(a(r,20))}">${eok(a(r,20))}</b><span class="mute" style="display:block;font-size:11.5px">≈ $${Math.round(Math.abs(a(r,20))*1e8/FX/1e6).toLocaleString()}M</span>`}<span style="display:block;font-size:12px">${amt(a(r,5),'5일')}</span><span style="display:block;font-size:12px">${amt(a(r,60),'60일')}</span></span></div>`).join('')};
+  const none=R.filter(r=>!r.state).length;
+  st.lastTier=null;openSheet(title,`<div class="leader"><p class="mute" style="font-size:12.5px;margin:0 0 4px">외국인+기관 순매수 · 수급 기준일 ${ymd(d)} · 금액 억원 (달러 환산 1달러=${Math.round(FX).toLocaleString()}원)</p>
+    ${['start','in','out','sell'].map(grp).join('')}${none?`<p class="mute" style="font-size:12.5px;margin-top:10px">판정 불가(이력 부족) ${none}종목</p>`:''}
+    <p class="note">그날 저장된 상태입니다. 주가는 저장하지 않아 종목 차트는 지금 화면에서 보세요. 데이터 해석이며 투자 권유가 아닙니다.</p></div>`);$('#shBack').textContent='‹ 이력으로 돌아가기'}
 function addW(d,w){const t=new Date(d);t.setDate(t.getDate()+w*7);return `${t.getMonth()+1}/${t.getDate()}`}
 function krNm(y){const c=y.split('.')[0];const k=KR.stocks.find(x=>x.code===c);if(k)return k.name;const u=Object.values(US.stocks).find(x=>x.t===y||x.val?.y===y);return u?.ko||y}
 function pxd(){return META?.px_date?`${META.px_date.slice(0,4)}-${META.px_date.slice(4,6)}-${META.px_date.slice(6)}`:'2026-12-18'}

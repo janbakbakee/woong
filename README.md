@@ -145,6 +145,14 @@ pytest -q                            # 합성 데이터 테스트 (네트워크 
 | `docs/moneyflow/data/13f/YYYYQn.csv.gz` | 분기별 20개 기관 보유 (기관·공시일·CUSIP·종목명·보유금액·주식 수) |
 | `docs/moneyflow/data/kr_flows/YYYYMM.csv.gz` | 종목별 일별 외국인·기관 순매수(억원). kstock 이력(130거래일)이 지워지기 전에 옮겨 둠 |
 | `docs/moneyflow/data/kr_picks.csv` | kstock 추천 기록 (한국 추천 검증용) |
+| `docs/moneyflow/data/kr_daily/YYYY-MM.csv` | 날짜·종목별 한국 흐름 상태(유입 시작·유입 중·이탈 중·유출 지속)와 외국인·기관 5·20·60·120일 합계(억원). 이력 탭 "한국 일별 흐름 변화" |
+
+한국 보관 데이터(`kr_flows`·`kr_daily`·`kr_picks.csv`)는 **오늘부터 1년 전까지만** 남기고 더 오래된 행은 실행 때마다 자동으로 지웁니다(`korea.prune_old`).
+
+### 한국 일일 업데이트 (`moneyflow-daily.yml`)
+국장 수급 워크플로가 끝날 때마다 따라 실행되고, 장 마감 실행이 새 수급 날짜를 저장했을 때만 한국 부분(kr.json·한국 시세·테마 추이)을 다시 계산해 `kr_daily`에 하루치를 쌓고 배포합니다. 미국 13F는 건드리지 않습니다.
+텔레그램은 전날보다 상태가 바뀐 종목(새로 유입 시작·새로 이탈)이 있을 때만 짧게 보냅니다. 주간 신호 기록장에는 넣지 않습니다.
+수동: Actions → **돈의 흐름 한국 일일** → Run workflow (`force`, `dry_run`). 로컬: `python -m moneyflow.main daily --force`, `python -m moneyflow.notify --daily --dry-run`.
 | `docs/moneyflow/reports/` | 주간 요약 JSON·마크다운 + `index.json` (이력 탭 목록) |
 | `docs/data/moneyflow_record.csv` | 신호 기록장: 매주 유입 상위 3테마와 대표 종목, 4주·13주 뒤 수익률·벤치마크(SPY·코스피) 대비 자동 기입 |
 

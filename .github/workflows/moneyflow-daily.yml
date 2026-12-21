@@ -1,0 +1,125 @@
+name: 돈의 흐름 한국 일일
+
+# 국장 수급 워크플로(kstock-daily)가 끝날 때마다 따라 실행한다. 장 마감(18:07) 실행이 새 수급 날짜를 저장했을 때만
+# 한국 부분(kr.json·한국 시세·테마 추이)을 다시 계산하고 날짜별 흐름 상태를 data/kr_daily/ 에 쌓는다.
+# 그 밖의 실행(장 전·장중, 휴장일)은 새 날짜가 없어 바로 끝난다. 미국 13F는 주간 리포트에서만 받는다.
+on:
+  workflow_run:
+    workflows: ["국내주식 수급 추천"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "오늘 기록이 이미 있어도 다시 생성"
+        type: boolean
+        default: false
+      dry_run:
+        description: "텔레그램 전송 없이 로그로만 확인"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: moneyflow-daily
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      ran: ${{ steps.run.outputs.ran }}
+      changed: ${{ steps.run.outputs.changed }}
+      deploy: ${{ steps.upload.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}   # 국장 봇이 방금 올린 수급 포함
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: 의존성 설치
+        run: pip install -r requirements.txt
+
+      - name: 한국 갱신
+        id: run
+        env:
+          IN_FORCE: ${{ inputs.force }}
+        run: |
+          ARGS=()
+          [[ "$IN_FORCE" == "true" ]] && ARGS+=(--force)
+          python -m moneyflow.main daily "${ARGS[@]}"
+
+      - name: 결과 커밋
+        id: commit
+        if: steps.run.outputs.ran == 'true'
+        run: |
+          git config user.name "moneyflow-bot"
+          git config user.email "moneyflow-bot@users.noreply.github.com"
+          git add docs/moneyflow
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git commit -m "돈의 흐름 한국 일일 (${{ steps.run.outputs.date }})"
+          for i in 1 2 3 4; do
+            git pull --rebase --autostash origin "${{ github.event.repository.default_branch }}" && git push origin HEAD:"${{ github.event.repository.default_branch }}" && break
+            sleep $((i * 5))
+          done
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: 텔레그램 메시지 미리보기 (dry_run)
+        if: inputs.dry_run && steps.run.outputs.ran == 'true'
+        run: python -m moneyflow.notify --daily --dry-run
+
+      - name: Pages 아티팩트 업로드
+        id: upload
+        if: steps.commit.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: update
+    if: needs.update.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  notify:
+    needs: [update, deploy]
+    # 상태가 바뀐 종목이 있을 때만, 또는 실패했을 때만 보낸다
+    if: always() && !inputs.dry_run && (needs.update.result == 'failure' || needs.deploy.result == 'failure' || (needs.update.outputs.ran == 'true' && needs.update.outputs.changed != '0'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: 텔레그램 전송
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          FAILED: ${{ needs.update.result == 'failure' || needs.deploy.result == 'failure' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ "$FAILED" == "true" ]]; then
+            python -m moneyflow.notify --daily --failure "$RUN_URL"
+          else
+            python -m moneyflow.notify --daily
+          fi
