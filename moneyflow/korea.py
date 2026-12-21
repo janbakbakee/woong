@@ -3,6 +3,7 @@
 - docs/kstock/data/<날짜>.json   추천 종목(목표가·점수·근거 포함), 최근 10거래일만 남음
 - docs/kstock/flows/history.json  전 후보 종목 일별 외국인·기관 순매수(억원), 최근 130거래일
 - docs/kstock/flows/<날짜>.json   전 후보 종목 요약(종목명·업종·5/20일 합계), 최근 60거래일
+화면 기간: 5·20·60·120거래일 누계(이평선과 같은 기준). 이력이 기간보다 짧으면 None(데이터 없음).
 보관: data/kr_flows/YYYYMM.csv.gz (종목·날짜·외국인·기관), data/kr_picks.csv (추천 기록, 검증용)
 """
 from __future__ import annotations
@@ -33,8 +34,45 @@ def history(ks: Path) -> dict:
     return _load(p) if p.exists() else {"updated": None, "d": {}}
 
 
-def _sum(fs: list, n: int, idx: int) -> float:
+PERIODS = (5, 20, 60, 120)
+PNOTE = {5: "막 들어오는 돈·매매 타이밍용. 하루 큰 거래에도 흔들려 노이즈가 큼",
+         20: "현재 주된 흐름(약 1개월). 기본 기준",
+         60: "분기 큰 흐름(약 3개월). 미국 13F와 같은 기간이라 함께 보기 좋음",
+         120: "반기 흐름 참고용(약 6개월). 느려서 방향 전환을 늦게 보여 줌"}
+STATE = {"start": "유입 시작", "in": "유입 중", "out": "이탈 중", "sell": "유출 지속"}
+
+
+def _sum(fs: list, n: int, idx: int) -> float | None:
+    """최근 n거래일 합계(억원). 이력이 n일보다 짧으면 None."""
+    if len(fs) < n:
+        return None
     return round(sum(x[idx] for x in fs[-n:]), 1)
+
+
+def flow_state(a5: float | None, a20: float | None, a60: float | None) -> str | None:
+    """기간 비교로 흐름 단계를 정한다. 기준은 60일(없으면 20일).
+    - 이탈 중: 20일 또는 60일은 순매수인데 5일은 순매도 (사던 돈이 빠지기 시작)
+    - 유출 지속: 5·20·60일 모두 순매도
+    - 유입 시작: 5일 순매수인데 기준이 순매도이거나, 5일 하루 평균이 기준 하루 평균의 2배 이상
+    - 유입 중: 기준·5일 모두 순매수
+    """
+    base, n = (a60, 60) if a60 is not None else (a20, 20)
+    if a5 is None or base is None or not a5:
+        return None
+    if a5 < 0:
+        return "out" if any(x is not None and x > 0 for x in (a20, a60)) else "sell"
+    if base <= 0 or a5 / 5 >= 2 * base / n:
+        return "start"
+    return "in"
+
+
+def _periods(fs: list) -> dict:
+    o = {"nd": len(fs)}
+    for p in PERIODS:
+        o[f"f{p}"], o[f"i{p}"] = _sum(fs, p, 1), _sum(fs, p, 2)
+    t = {p: (None if o[f"f{p}"] is None else round(o[f"f{p}"] + o[f"i{p}"], 1)) for p in (5, 20, 60)}
+    o["state"] = flow_state(t[5], t[20], t[60])
+    return o
 
 
 def build_kr(ks: Path) -> dict:
@@ -74,13 +112,17 @@ def build_kr(ks: Path) -> dict:
         mkt = x.get("market") or ("KOSDAQ" if KR_YAHOO.get(name, "").endswith(".KQ") else "KOSPI")
         U[code] = dict(code=code, name=name, mkt=mkt, stage=T[name][0], theme=T[name][1], date=H["updated"], days=[],
                        close=x.get("close"), chg=x.get("chg"), mcap=x.get("mcap"),
-                       f5=_sum(fs, 5, 1), i5=_sum(fs, 5, 2), f20=_sum(fs, 20, 1), i20=_sum(fs, 20, 2),
                        score=None, rank=None, tp=None, up=None, ops=None, sector=x.get("sector"), why=[],
                        streak=None, fs=fs, flow_only=True)
-    for s in U.values():           # 5·20일 합계는 이력 기준으로 다시 (추천 종목도 같은 기준)
+    for s in U.values():           # 5·20·60·120일 합계는 이력 기준으로 다시 (추천 종목도 같은 기준)
         if s["fs"]:
-            s.update(f5=_sum(s["fs"], 5, 1), i5=_sum(s["fs"], 5, 2), f20=_sum(s["fs"], 20, 1), i20=_sum(s["fs"], 20, 2))
-    return {"days": days, "stocks": list(U.values()), "fs_updated": H["updated"]}
+            s.update(_periods(s["fs"]))
+        else:
+            s.update(nd=0, f60=None, i60=None, f120=None, i120=None,
+                     state=flow_state(s["f5"] + s["i5"], s["f20"] + s["i20"], None))
+    nd = max((s["nd"] for s in U.values()), default=0)
+    return {"days": days, "stocks": list(U.values()), "fs_updated": H["updated"], "nd": nd,
+            "periods": [{"p": p, "note": PNOTE[p], "ok": nd >= p} for p in PERIODS]}
 
 
 def kr_trend(kr: dict, n: int = 30) -> dict:

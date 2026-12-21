@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import config, net, us13f
+from . import config, korea, net, us13f
 
 
 def _bat(w: str) -> int:
@@ -46,9 +46,23 @@ def us_rows(us: dict) -> list[dict]:
     return out
 
 
+def _fi(s: dict, p: int) -> float | None:
+    f, i = s.get(f"f{p}"), s.get(f"i{p}")
+    return None if f is None or i is None else f + i
+
+
 def kr_rows(kr: dict) -> list[dict]:
-    return [{"k": s["code"], "name": s["name"], "stage": s["stage"], "theme": s["theme"], "flow": (s["f20"] or 0) + (s["i20"] or 0),
+    return [{"k": s["code"], "name": s["name"], "stage": s["stage"], "theme": s["theme"], "flow": _fi(s, 20) or 0,
+             "a5": _fi(s, 5), "a60": _fi(s, 60),
              "y": s["code"] + (".KQ" if s["mkt"] == "KOSDAQ" else ".KS")} for s in kr["stocks"]]
+
+
+def theme_state(t: dict) -> str | None:
+    """테마의 5·20·60일 합계로 유입 시작/유입 중/이탈 중/유출 지속 판정 (korea.flow_state와 같은 기준)."""
+    rs = t["rows"]
+    a5 = sum(r["a5"] for r in rs if r.get("a5") is not None) if any(r.get("a5") is not None for r in rs) else None
+    a60 = sum(r["a60"] for r in rs if r.get("a60") is not None) if any(r.get("a60") is not None for r in rs) else None
+    return korea.flow_state(a5, t["flow"], a60)
 
 
 def us_conclusion(L: list[dict]) -> str:
@@ -87,7 +101,8 @@ def summarize(today: date, us: dict, kr: dict, added: list[tuple[str, str]]) -> 
                "out": [th(t) for t in UL[::-1][:3] if t["flow"] < 0],
                "leaders": [{"name": r["name"], "t": r["t"], "flow": round(r["flow"]), "buyers": r["buyers"],
                             "who": us13f.buyers_of(us["stocks"][r["k"]]["h"])} for r in ur[:5]]},
-        "kr": {"date": kr.get("fs_updated"), "conclusion": kr_conclusion(KL), "in": [th(t) for t in KL[:3]],
+        "kr": {"date": kr.get("fs_updated"), "conclusion": kr_conclusion(KL),
+               "in": [{**th(t), "state": theme_state(t)} for t in KL[:3]],
                "out": [th(t) for t in KL[::-1][:3] if t["flow"] < 0],
                "leaders": [{"name": r["name"], "code": r["k"], "flow": round(r["flow"], 1)} for r in kr_[:5]]},
         "new13f": [{"fund": config.FUNDS[f][1], "q": q} for f, q in added],

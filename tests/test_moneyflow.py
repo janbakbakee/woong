@@ -105,14 +105,36 @@ def test_build_kr_adds_mapped_large_caps_and_archives(tmp_path):
     kr = korea.build_kr(ks)
     by = {s["code"]: s for s in kr["stocks"]}
     assert set(by) == {"298040", "005930"}                      # 분류표에 없는 999999는 제외
-    assert by["298040"]["f20"] == 300 and by["298040"]["up"] == 36.4
-    assert by["005930"]["flow_only"] and by["005930"]["theme"] == "반도체 대형" and by["005930"]["f20"] == -400
+    assert by["298040"]["up"] == 36.4 and by["298040"]["nd"] == 2
+    assert by["298040"]["f20"] is None and by["298040"]["f120"] is None   # 이력 2일뿐 → 20일 이상은 데이터 없음
+    assert by["005930"]["flow_only"] and by["005930"]["theme"] == "반도체 대형" and by["005930"]["f5"] is None
+    assert kr["nd"] == 2 and [x["ok"] for x in kr["periods"]] == [False] * 4
     tr = korea.kr_trend(kr)
     assert tr["themes"]["전력기기·전선"] == [150, 330]
     assert korea.archive_flows(ks, tmp_path) == 1
     assert korea.archive_flows(ks, tmp_path) == 0               # 같은 내용이면 다시 쓰지 않음
     rows = korea.archive_picks(ks, tmp_path)
     assert len(rows) == 1 and len(korea.archive_picks(ks, tmp_path)) == 1
+
+
+def test_periods_5_20_60_120_and_state(tmp_path):
+    ks = _ks(tmp_path)
+    days = [f"d{i:03d}" for i in range(130)]
+    # 120일 동안 매일 +1(외국인), 마지막 5일은 -10 → 20·60일은 순매수, 5일 순매도 = 이탈 중
+    fs = [[d, 1.0, 0.0] for d in days[:-5]] + [[d, -10.0, 0.0] for d in days[-5:]]
+    hist = {"updated": "d129", "d": {"298040": fs, "005930": [[d, 0.0, 1.0] for d in days[-70:]]}}
+    (ks / "flows" / "history.json").write_text(json.dumps(hist), encoding="utf-8")
+    kr = korea.build_kr(ks)
+    by = {s["code"]: s for s in kr["stocks"]}
+    h = by["298040"]
+    assert (h["f5"], h["f20"], h["f60"], h["f120"]) == (-50, -35, 5, 65) and h["state"] == "out"
+    assert by["005930"]["i60"] == 60 and by["005930"]["i120"] is None and by["005930"]["state"] == "in"
+    assert kr["nd"] == 130 and all(x["ok"] for x in kr["periods"]) and "반기" in kr["periods"][3]["note"]
+    fl = korea.flow_state
+    assert fl(10, 5, -30) == "start"          # 60일 순매도였는데 5일 순매수
+    assert fl(50, 60, 120) == "start"         # 5일 하루 평균 10 ≥ 60일 하루 평균 2의 2배
+    assert fl(5, 20, 120) == "in"
+    assert fl(-5, -20, -60) == "sell" and fl(None, 1, 1) is None and fl(5, None, None) is None
 
 
 def test_bt_kr_excess_vs_index():
