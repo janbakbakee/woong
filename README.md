@@ -145,6 +145,7 @@ pytest -q                            # 합성 데이터 테스트 (네트워크 
 | `docs/moneyflow/data/13f/YYYYQn.csv.gz` | 분기별 20개 기관 보유 (기관·공시일·CUSIP·종목명·보유금액·주식 수) |
 | `docs/moneyflow/data/kr_flows/YYYYMM.csv.gz` | 종목별 일별 외국인·기관 순매수(억원). kstock 이력(130거래일)이 지워지기 전에 옮겨 둠 |
 | `docs/moneyflow/data/kr_picks.csv` | kstock 추천 기록 (한국 추천 검증용) |
+| `docs/moneyflow/kr_days/YYYYMMDD.json` | 그날 한국 화면 스냅샷(kr.json+테마 추이). 최근 10거래일만 남김. 대시보드 `?kd=YYYYMMDD`로 그날 화면 그대로 보기 |
 | `docs/moneyflow/data/kr_daily/YYYY-MM.csv` | 날짜·종목별 한국 흐름 상태(유입 시작·유입 중·이탈 중·유출 지속)와 외국인·기관 5·20·60·120일 합계(억원). 이력 탭 "한국 일별 흐름 변화" |
 
 한국 보관 데이터(`kr_flows`·`kr_daily`·`kr_picks.csv`)는 **오늘부터 1년 전까지만** 남기고 더 오래된 행은 실행 때마다 자동으로 지웁니다(`korea.prune_old`).

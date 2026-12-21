@@ -1,6 +1,7 @@
 """한국 일일: 장 마감 뒤 종목별 흐름 상태를 날짜별로 영구 보관하고, 전날 대비 바뀐 종목을 찾는다.
 
 - data/kr_daily/YYYY-MM.csv   날짜·종목별 상태와 외국인·기관 5·20·60·120일 합계(억원). 1년 보관(korea.prune_old), 한 달 한 파일(텍스트라 git 차분이 작음)
+- kr_days/YYYYMMDD.json       그날 대시보드를 같은 페이지로 다시 보기 위한 한국 데이터 스냅샷(kr.json+테마 추이), 최근 PAGE_KEEP일만
 - kr_daily.json               화면용 롤링 요약(최근 KEEP일): 날짜별 상태 개수, 새로 유입 시작·새로 이탈 종목
 날짜별 HTML 복사본은 만들지 않는다. 주간 신호 기록장(moneyflow_record.csv)에는 넣지 않는다.
 """
@@ -15,6 +16,7 @@ from . import config
 FIELDS = ["date", "code", "name", "mkt", "stage", "theme", "state",
           "f5", "i5", "f20", "i20", "f60", "i60", "f120", "i120"]
 KEEP = 60                       # 화면용 요약에 남길 거래일 수
+PAGE_KEEP = 10                  # 그날 화면 스냅샷을 남길 거래일 수 (사용자 요청 2026-12-21)
 INFLOW = ("start", "in")
 OUTFLOW = ("out", "sell")
 
@@ -133,7 +135,9 @@ def summary(root: Path | None = None, keep: int = KEEP) -> dict:
         n = {k: sum(r["state"] == k for r in cur.values()) for k in ("start", "in", "out", "sell")}
         out.append({"d": d, "n": n, **changes(days[keys[i - 1]] if i else None, cur)})
     sp = _dir(root) / "start.txt"
-    return {"days": out[-keep:][::-1], "first": keys[0] if keys else None,
+    pd = (config.DOCS / "kr_days") if root is None else (root.parent / "kr_days")
+    pages = sorted(p.stem for p in pd.glob("2*.json")) if pd.exists() else []
+    return {"days": out[-keep:][::-1], "pages": pages[::-1], "first": keys[0] if keys else None,
             "since": sp.read_text(encoding="utf-8").strip() if sp.exists() else (keys[0] if keys else None)}
 
 
@@ -160,3 +164,17 @@ def message(day: dict, link: str, top: int = 8) -> str | None:
     L += ["", f"전체: 유입 시작 {n['start']} · 유입 중 {n['in']} · 이탈 중 {n['out']} · 유출 지속 {n['sell']}",
           f"🔗 {link}", "데이터 해석이며 투자 권유가 아닙니다."]
     return "\n".join(L)
+
+
+def save_page(kr: dict, trend: dict, docs: Path | None = None, keep: int = PAGE_KEEP) -> list[str]:
+    """그날 화면 스냅샷 kr_days/<날짜>.json 저장, 최근 keep일만 남긴다. 반환: 남은 날짜(최신 먼저)."""
+    import json
+    d = (docs or config.DOCS) / "kr_days"
+    d.mkdir(parents=True, exist_ok=True)
+    if kr.get("fs_updated"):
+        (d / f"{kr['fs_updated']}.json").write_text(
+            json.dumps({"kr": kr, "krtrend": trend}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    fs = sorted(d.glob("2*.json"))
+    for p in fs[:-keep]:
+        p.unlink()
+    return [p.stem for p in fs[-keep:]][::-1]

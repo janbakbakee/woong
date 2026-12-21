@@ -200,3 +200,10 @@ def test_kr_daily_snapshot_changes_and_prune(tmp_path):
     assert korea.prune_old(date(2027, 12, 18), tmp_path) == 3 + 1
     assert not krdaily.has_day("20261217", tmp_path) and krdaily.has_day("20261218", tmp_path)
     assert korea.prune_old(date(2028, 12, 31), tmp_path) == 3 + 1 and not list((tmp_path / "kr_daily").glob("*.csv"))
+
+
+def test_kr_day_page_snapshots_keep_10(tmp_path):
+    from moneyflow import krdaily
+    for i in range(12):
+        left = krdaily.save_page({"fs_updated": f"202612{i + 1:02d}", "stocks": []}, {}, tmp_path)
+    assert left == [f"202612{i:02d}" for i in range(12, 2, -1)] and len(list((tmp_path / "kr_days").glob("*.json"))) == 10
