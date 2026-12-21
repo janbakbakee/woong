@@ -14,13 +14,18 @@ from datetime import date
 
 import requests
 
-from . import config, report
+from . import config, korea, report
 
 log = logging.getLogger("moneyflow.notify")
 
 
 def _d(x: str | None) -> str:
     return f"{x[:4]}-{x[4:6]}-{x[6:]}" if x and len(x) == 8 else (x or "데이터 없음")
+
+
+def _st(t: dict) -> str:
+    """테마 흐름 단계 (5·20·60일 비교). 없으면 빈 문자열."""
+    return f" [{korea.STATE[t['state']]}]" if t.get("state") else ""
 
 
 def message(s: dict, matured: list[dict] | None = None) -> str:
@@ -34,7 +39,7 @@ def message(s: dict, matured: list[dict] | None = None) -> str:
     L += [f"🇺🇸 {u['conclusion']}", f"   13F {u['q']} 보유 · 기관 {u['funds']}곳"]
     L += [f"   {i}. {t['theme']} {report.money_us(t['flow'])} · {', '.join(t['lead'])}" for i, t in enumerate(u["in"], 1)]
     L += ["", f"🇰🇷 {k['conclusion']}", f"   외국인+기관 20거래일 · 기준 {_d(k['date'])}"]
-    L += [f"   {i}. {t['theme']} {report.money_kr(t['flow'])} · {', '.join(t['lead'])}" for i, t in enumerate(k["in"], 1)]
+    L += [f"   {i}. {t['theme']} {report.money_kr(t['flow'])}{_st(t)} · {', '.join(t['lead'])}" for i, t in enumerate(k["in"], 1)]
     if matured:
         L += ["", "📒 신호 결과 (1순위 테마, 동일 비중)"]
         for r in matured:
