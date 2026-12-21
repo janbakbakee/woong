@@ -556,3 +556,23 @@ def test_backfill_flows_pages_back_until_days():
     fake = PagedKIS(_rows(n=200))
     out = main.backfill_flows(fake, [s], "20261009", days=130)
     assert len(out["000001"]) == 130 and out["000001"][-1][0] == "20261009" and fake.calls == 5
+
+
+def test_kis_token_retries_connect_timeout(monkeypatch):
+    calls = []
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"access_token": "T"}
+
+    def post(self, url, **kw):
+        calls.append(url)
+        if len(calls) < 3:
+            raise kis.requests.ConnectTimeout("timed out")
+        return Resp()
+    monkeypatch.setattr(kis.requests.Session, "post", post)
+    monkeypatch.setattr(kis.time, "sleep", lambda s: None)
+    assert kis.KIS("k", "s").token == "T" and len(calls) == 3

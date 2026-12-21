@@ -90,8 +90,16 @@ class KIS:
         self.s = requests.Session()
         self._last = 0.0
         self._lock = threading.Lock()
-        resp = self.s.post(f"{BASE}/oauth2/tokenP", timeout=TIMEOUT, json={
-            "grant_type": "client_credentials", "appkey": self.key, "appsecret": self.secret})
+        for attempt in range(5):  # 토큰 서버 접속이 가끔 끊김(실측 12/21 14:35, 12/22 06:51) → 15·30·45·60초 간격 재시도
+            try:
+                resp = self.s.post(f"{BASE}/oauth2/tokenP", timeout=TIMEOUT, json={
+                    "grant_type": "client_credentials", "appkey": self.key, "appsecret": self.secret})
+                break
+            except (requests.ConnectionError, requests.Timeout) as e:
+                if attempt == 4:
+                    raise
+                log.info("KIS 토큰 재시도 (%s)", e)
+                time.sleep(15 * (attempt + 1))
         resp.raise_for_status()
         self.token = resp.json()["access_token"]
 
