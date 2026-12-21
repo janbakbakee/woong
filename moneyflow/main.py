@@ -163,9 +163,12 @@ def daily(force: bool = False) -> bool:
     dy.update({c: [[r[0], r[4]] for r in v] for c, v in ko.items()})
     meta = _load("meta.json")
     meta.update(kr_date=kr.get("fs_updated"), kr_built=datetime.now(KST).isoformat(timespec="minutes"))
+    trend = korea.kr_trend(kr)
     for name, obj in (("kr.json", kr), ("krohlc.json", ko), ("daily.json", dy),
-                      ("krtrend.json", korea.kr_trend(kr)), ("meta.json", meta)):
+                      ("krtrend.json", trend), ("meta.json", meta)):
         _dump(name, obj)
+    krdaily.save_page(kr, trend)            # 그날 화면 스냅샷 (최근 10일)
+    _save_kr_daily(kr)                      # 요약에 스냅샷 날짜 목록 반영
     log.info("한국 일일 %s: 새로 유입 시작 %d · 새로 이탈 %d", d, len(day.get("new_in", [])), len(day.get("new_out", [])))
     _gh_output(ran="true", date=d, changed=len(day.get("new_in", [])) + len(day.get("new_out", [])))
     return True

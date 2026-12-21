@@ -221,6 +221,7 @@ footer{color:var(--mute);font-size:12px;padding:20px 0 40px;border-top:1px solid
 </div></header>
 
 <main class="wrap">
+<div id="kdBar" hidden style="position:sticky;top:0;z-index:5;margin:8px 0;padding:9px 12px;border-radius:10px;background:#fef3c7;border:1px solid #fcd34d;font-size:13.5px;font-weight:700"></div>
 <section data-view="map">
   <h1 id="mTitle">불러오는 중…</h1>
   <p class="basis" id="mBasis"></p>
@@ -268,7 +269,7 @@ footer{color:var(--mute);font-size:12px;padding:20px 0 40px;border-top:1px solid
   <div class="mcard"><h3>주간 리포트</h3><div id="hWeeks" style="margin-top:6px"></div></div>
   <div class="mcard"><h3>미국 13F 분기별 흐름</h3><p class="note" style="margin:2px 0 8px">20개 기관 합계. 분기를 고르면 그 분기에 돈이 들어간·빠진 테마와 매수 상위 종목, 공시 뒤 따라 샀을 때 결과가 나옵니다.</p>
     <div class="sty" id="hQs" role="group" aria-label="분기"></div><div id="hQ"></div></div>
-  <div class="mcard"><h3>한국 일별 흐름 변화</h3><p class="note" style="margin:2px 0 8px">평일 장 마감 뒤 자동으로 하루씩 쌓입니다. 날짜를 누르면 그날 종목별 흐름 상태와 금액이 열립니다.</p><div id="hD"></div></div>
+  <div class="mcard"><h3>한국 일별 흐름 변화</h3><p class="note" style="margin:2px 0 8px">평일 장 마감 뒤 자동으로 하루씩 쌓입니다. 날짜를 누르면 그날 종목별 상태가 열리고, 최근 10거래일은 "그날 화면"으로 대시보드를 그날 기준 그대로 볼 수 있습니다.</p><div id="hD"></div></div>
   <div class="mcard"><h3>한국 테마별 주간 수급 (외국인+기관)</h3><p class="note" style="margin:2px 0 8px" id="hKnote"></p><div class="scroll"><table id="hK" style="font-size:12.5px"></table></div></div>
   <div class="mcard"><h3>신호 기록 · 적중률</h3><div id="hRec"></div></div>
 </section>
@@ -731,7 +732,7 @@ function renderKD(){const el=$('#hD');if(!el)return;
   const D=KD?.days||[];if(!D.length){el.innerHTML='<p class="mute">데이터 없음 (첫 장 마감 실행 뒤부터 쌓입니다)</p>';return}
   const nm=L=>L.slice(0,4).map(x=>esc(x[1])).join(', ')+(L.length>4?` 외 ${L.length-4}`:'');
   const row=(x,i)=>`<button class="hd" data-d="${esc(x.d)}" style="display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 0;cursor:pointer">
-    <div class="h"><b>${+x.d.slice(4,6)}/${+x.d.slice(6)} (${dow(x.d)})</b>${i===0?'<span class="ntag n">최신</span>':''}</div>
+    <div class="h"><b>${+x.d.slice(4,6)}/${+x.d.slice(6)} (${dow(x.d)})</b>${i===0?'<span class="ntag n">최신</span>':''}${(KD.pages||[]).includes(x.d)?'<span class="ntag n" style="background:#fef3c7;color:#92400e">그날 화면</span>':''}</div>
     <div class="mute" style="font-size:12.5px">유입 시작 <b class="up">${x.n.start}</b> · 유입 중 <b class="up">${x.n.in}</b> · 이탈 중 <b class="dn">${x.n.out}</b> · 유출 지속 <b class="dn">${x.n.sell}</b></div>
     ${x.new_in.length?`<div style="font-size:13.5px"><b class="up">새로 유입 시작 ${x.new_in.length}</b> ${nm(x.new_in)}</div>`:''}${x.new_out.length?`<div style="font-size:13.5px"><b class="dn">새로 이탈 ${x.new_out.length}</b> ${nm(x.new_out)}</div>`:''}${!x.new_in.length&&!x.new_out.length?'<div class="mute" style="font-size:13px">전날과 상태가 같음</div>':''}</button>`;
   el.innerHTML=D.slice(0,7).map(row).join('')+(D.length>7?`<details><summary class="mute" style="padding:8px 0;font-weight:700">이전 ${D.length-7}거래일 더 보기 ▾</summary>${D.slice(7).map((x,i)=>row(x,i+7)).join('')}</details>`:'')+
@@ -748,7 +749,7 @@ async function openKDay(d){const t=await fetch(`data/kr_daily/${d.slice(0,4)}-${
   const grp=k=>{const L=R.filter(r=>r.state===k).sort((x,y)=>Math.abs(a(y,20)??0)-Math.abs(a(x,20)??0));if(!L.length)return '';
     return `<p style="margin:12px 0 4px">${kBadge(k)} <b>${L.length}종목</b> <span class="mute" style="font-size:12px">${KST[k][2]}</span></p>`+L.map(r=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px;padding:6px 0;border-top:1px solid var(--line)"><span><b>${esc(r.name)}</b> <span class="mute">${esc(r.code)}</span>${nw.has(r.code)?' <span class="ntag n">새로</span>':''}<span class="mute" style="display:block;font-size:12px">${esc(r.stage)}단계 ${esc(r.theme)} · 외국인 20일 ${r.f20===''?'-':eok(+r.f20)} · 기관 20일 ${r.i20===''?'-':eok(+r.i20)}</span></span><span style="text-align:right;white-space:nowrap">${a(r,20)==null?'<span class="mute">20일 데이터 없음</span>':`20일 <b class="num ${cls(a(r,20))}">${eok(a(r,20))}</b><span class="mute" style="display:block;font-size:11.5px">≈ $${Math.round(Math.abs(a(r,20))*1e8/FX/1e6).toLocaleString()}M</span>`}<span style="display:block;font-size:12px">${amt(a(r,5),'5일')}</span><span style="display:block;font-size:12px">${amt(a(r,60),'60일')}</span></span></div>`).join('')};
   const none=R.filter(r=>!r.state).length;
-  st.lastTier=null;openSheet(title,`<div class="leader"><p class="mute" style="font-size:12.5px;margin:0 0 4px">외국인+기관 순매수 · 수급 기준일 ${ymd(d)} · 금액 억원 (달러 환산 1달러=${Math.round(FX).toLocaleString()}원)</p>
+  st.lastTier=null;openSheet(title,`${(KD?.pages||[]).includes(d)?`<a href="?kd=${d}" style="display:block;text-align:center;margin:0 0 10px;padding:10px;border-radius:10px;background:#fef3c7;font-weight:800">📅 이날 대시보드 화면 그대로 보기 ›</a>`:'<p class="mute" style="font-size:12px;margin:0 0 8px">그날 화면은 최근 10거래일만 보관합니다. 이 날짜는 목록으로만 볼 수 있어요.</p>'}<div class="leader"><p class="mute" style="font-size:12.5px;margin:0 0 4px">외국인+기관 순매수 · 수급 기준일 ${ymd(d)} · 금액 억원 (달러 환산 1달러=${Math.round(FX).toLocaleString()}원)</p>
     ${['start','in','out','sell'].map(grp).join('')}${none?`<p class="mute" style="font-size:12.5px;margin-top:10px">판정 불가(이력 부족) ${none}종목</p>`:''}
     <p class="note">그날 저장된 상태입니다. 주가는 저장하지 않아 종목 차트는 지금 화면에서 보세요. 데이터 해석이며 투자 권유가 아닙니다.</p></div>`);$('#shBack').textContent='‹ 이력으로 돌아가기'}
 function addW(d,w){const t=new Date(d);t.setDate(t.getDate()+w*7);return `${t.getMonth()+1}/${t.getDate()}`}
@@ -963,8 +964,14 @@ function setPC(on){const m=document.querySelector('meta[name=viewport]');m.conte
   const b=$('#pcBtn');b.setAttribute('aria-pressed',on);b.textContent=on?'모바일 화면':'PC 화면';try{localStorage.setItem('mfpc',on?'1':'')}catch(e){}}
 $('#pcBtn').addEventListener('click',()=>setPC($('#pcBtn').getAttribute('aria-pressed')!=='true'));
 try{if(localStorage.getItem('mfpc'))setPC(true)}catch(e){}
-Promise.all(['us.json','kr.json','bt.json','bt_kr.json','chains.json','leadlag.json','form4.json','daily.json','krtrend.json','ins_bt.json','style_bt.json','krohlc.json','usohlc.json','meta.json','reports/index.json','record.json'].map(J)).then(([a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p])=>{SB=k;KO=l;UO=m;META=n;RIDX=o;REC=p;if(META?.fx){FX=META.fx;FXD=META.fxd||FXD}fillMeta();
-  US=a;KR=b;BT=c;BTK=d;CH=e;LL=f;F4=g;DY=h;KT=i;IB=j;FUNDS=Object.keys(US.funds);FKO=Object.fromEntries(FUNDS.map(f=>[f,US.funds[f].ko]));st.funds=new Set(FUNDS);
+const KDQ=(new URLSearchParams(location.search).get('kd')||'').replace(/[^0-9]/g,'').slice(0,8);
+Promise.all(['us.json','kr.json','bt.json','bt_kr.json','chains.json','leadlag.json','form4.json','daily.json','krtrend.json','ins_bt.json','style_bt.json','krohlc.json','usohlc.json','meta.json','reports/index.json','record.json'].map(J)).then(async([a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p])=>{SB=k;KO=l;UO=m;META=n;RIDX=o;REC=p;if(META?.fx){FX=META.fx;FXD=META.fxd||FXD}fillMeta();
+  US=a;KR=b;BT=c;BTK=d;CH=e;LL=f;F4=g;DY=h;KT=i;IB=j;
+  if(KDQ){const z=await J(`kr_days/${KDQ}.json`);if(z?.kr){KR=z.kr;KT=z.krtrend||KT;const cut=r=>r.filter(x=>String(x[0]).replace(/-/g,'')<=KDQ);
+    for(const s of KR.stocks){if(KO?.[s.code])KO[s.code]=cut(KO[s.code]);if(DY?.[s.code])DY[s.code]=cut(DY[s.code])}
+    st.m='kr';$('#mkt').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m==='kr'));
+    const kb=$('#kdBar');kb.hidden=false;kb.innerHTML=`📅 ${+KDQ.slice(4,6)}/${+KDQ.slice(6)} (${dow(KDQ)}) 장 마감 기준 한국 화면을 보는 중 <span class="mute" style="font-weight:500;font-size:12px">(미국은 최신, 주가 차트는 그날까지)</span> · <a href="./#hist">최신 화면으로 ›</a>`}
+   else{const kb=$('#kdBar');kb.hidden=false;kb.textContent=`${KDQ} 화면은 보관 기간(최근 10거래일)이 지나 데이터 없음 · 최신 화면을 보여 줍니다`}}FUNDS=Object.keys(US.funds);FKO=Object.fromEntries(FUNDS.map(f=>[f,US.funds[f].ko]));st.funds=new Set(FUNDS);
   mountMore();renderStyleBars();renderHead();renderAll();renderCheck();renderIns();renderPlan();renderHist();route()
 }).catch(e=>{$('#concl').textContent='데이터를 불러오지 못했습니다: '+e.message});
 }
