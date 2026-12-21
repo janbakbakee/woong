@@ -181,7 +181,14 @@ th:first-child,td:first-child{text-align:left}
 .sty button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 .sty button:disabled{opacity:.4}
 .kst{display:inline-block;font-size:10.5px;font-weight:800;border-radius:5px;padding:1px 5px;margin-left:4px;white-space:nowrap;vertical-align:1px}.kst.up{background:#dcfce7;color:#047857}.kst.dn{background:#fee2e2;color:#b91c1c}
-.kpn{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:11.5px;color:var(--mute);margin:0 0 6px}.kpn b{color:var(--ink);white-space:nowrap}.kpn .on{color:var(--ink);font-weight:700}
+.pcb{border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--mute);font:inherit;font-size:12px;font-weight:700;padding:5px 10px;min-height:32px;white-space:nowrap;cursor:pointer}.pcb[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.kbox{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;background:#fff}.kbox h4{margin:0 0 6px;font-size:12.5px;color:var(--mute);font-weight:800}.kbox+.kbox{margin-top:-4px}
+.kdl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12.5px;margin:0;line-height:1.4}.kdl dt{color:var(--mute);font-weight:700;white-space:nowrap}.kdl dd{margin:0}
+.kleg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.kleg>div{background:var(--soft);border-radius:8px;padding:6px 8px;font-size:11.5px;color:var(--mute);line-height:1.35}.kleg .kst{margin:0 0 3px;display:table}
+.kgrp{border-top:1px solid var(--line);padding:8px 0 4px}.kgrp:first-of-type{border-top:0;padding-top:2px}.kgrp .gh{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800}.kgrp .gh .kst{margin:0;font-size:12px;padding:2px 7px}.kgrp .gt{font-size:12px;color:var(--mute);margin:3px 0 4px}
+.kgrp .gl{display:grid;grid-template-columns:1fr 1fr;gap:4px}.kgrp .gl button{display:flex;justify-content:space-between;gap:4px;align-items:baseline;border:1px solid var(--line);border-radius:8px;background:#fff;padding:5px 7px;font:inherit;font-size:12.5px;text-align:left;color:inherit;min-height:34px;cursor:pointer}.kgrp .gl button b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kgrp .gl button span{font-size:11.5px;white-space:nowrap}
+.kgrp details summary{font-size:12px;font-weight:700;color:var(--mute);padding:4px 0;cursor:pointer}
+.kpn{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12px;color:var(--mute);margin:0}.kpn b{color:var(--ink);white-space:nowrap}.kpn .on{color:var(--ink);font-weight:700}
 .fpick{margin:0 0 10px;font-size:13.5px}.fpick summary{color:var(--mute);font-weight:700;cursor:pointer;min-height:32px;display:flex;align-items:center}
 .fpick .fg{margin:8px 0 0}.fpick .fg>b{font-size:13px}.fpick .fg>span{font-size:12px;margin-left:6px}.fpick .chips{padding-bottom:4px}
 details.mcard>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:40px}
@@ -202,7 +209,7 @@ footer{color:var(--mute);font-size:12px;padding:20px 0 40px;border-top:1px solid
 <body>
 <header><div class="wrap">
   <div class="top"><b>돈의 흐름 지도</b>
-    <div class="seg" id="mkt"><button data-m="us" aria-pressed="true">미국</button><button data-m="kr" aria-pressed="false">한국</button></div>
+    <span style="display:flex;align-items:center;gap:6px"><button class="pcb" id="pcBtn" aria-pressed="false" title="휴대폰에서도 PC 배치로 보기 (두 손가락으로 확대)">PC 화면</button><div class="seg" id="mkt"><button data-m="us" aria-pressed="true">미국</button><button data-m="kr" aria-pressed="false">한국</button></div></span>
   </div>
   <nav>
     <a href="#map" data-tab="map">흐름도</a>
@@ -219,6 +226,7 @@ footer{color:var(--mute);font-size:12px;padding:20px 0 40px;border-top:1px solid
   <details class="newbar" id="newbar" hidden></details>
   <div class="concl" id="mConcl"></div>
   <div id="styMap"></div>
+  <div id="kGroups" hidden></div>
   <div class="dir" id="vmode" style="margin:0 0 12px"><button data-v="theme" aria-pressed="true">테마로 보기</button><button data-v="stage" aria-pressed="false">단계로 보기</button></div>
   <div id="stageSlot"></div>
   <div class="mrow" id="themeTop"><div class="dir" id="dir" style="margin:0"><button data-d="in" aria-pressed="true">돈이 들어간 곳</button><button data-d="out" aria-pressed="false">돈이 빠진 곳</button></div><span style="display:inline-flex;align-items:center;gap:6px;font-size:12px" class="mute">카드 차트 기간 <span class="rng" id="mrng" role="group" aria-label="카드 주가 차트 기간"><button data-n="21" aria-pressed="false">1개월</button><button data-n="63" aria-pressed="true">3개월</button><button data-n="999" aria-pressed="false">6개월</button></span></span></div>
@@ -281,7 +289,7 @@ footer{color:var(--mute);font-size:12px;padding:20px 0 40px;border-top:1px solid
   <div id="fundChips"></div>
   <div id="tiers"></div>
   <h2>트리맵</h2>
-  <p class="lead" id="tmLead"></p>
+  <div class="kbox" id="tmLead"></div>
   <div class="chips" id="areaChips" data-only="us"><button class="chip" data-area="flow" aria-pressed="true">면적 = 순매수 규모</button><button class="chip" data-area="v" aria-pressed="false">면적 = 보유금액</button></div>
   <div class="tmbar"><button class="tmbtn" id="tmLand">⤢ 가로로 크게 보기</button></div>
   <div class="tm" id="tm"><b class="tmt" id="tmT"></b><button class="tmx" id="tmX">✕ 닫기</button><svg></svg><div class="tip"></div></div>
@@ -391,7 +399,7 @@ const KINV={fi:'외국인+기관',f:'외국인',i:'기관'},kLab=()=>`${KINV[st.
 const KPS=[5,20,60,120],KPN0={5:'막 들어오는 돈·매매 타이밍용. 하루 큰 거래에도 흔들려 노이즈가 큼',20:'현재 주된 흐름(약 1개월). 기본 기준',60:'분기 큰 흐름(약 3개월). 미국 13F와 같은 기간이라 함께 보기 좋음',120:'반기 흐름 참고용(약 6개월). 느려서 방향 전환을 늦게 보여 줌'};
 const kpn=p=>(KR.periods||[]).find(x=>x.p===p)?.note||KPN0[p];
 const kND=()=>KR.nd??Math.max(0,...KR.stocks.map(s=>s.fs?.length||0));
-const KST={start:['유입 시작','up','5일 매수가 60일 흐름보다 2배 이상 강하거나, 60일은 순매도였는데 5일은 순매수'],in:['유입 중','up','60일·5일 모두 순매수'],out:['이탈 중','dn','20일·60일은 순매수였는데 5일은 순매도'],sell:['유출 지속','dn','5·20·60일 모두 순매도']};
+const KST={start:['유입 시작','up','5일 매수가 60일 평균보다 2배 이상 강함, 또는 60일 매도 → 5일 매수로 전환'],in:['유입 중','up','60일·5일 모두 순매수'],out:['이탈 중','dn','20·60일은 매수였는데 5일은 순매도'],sell:['유출 지속','dn','5·20·60일 모두 순매도']};
 /* korea.flow_state와 같은 규칙. 기준은 60일(없으면 20일) */
 function kState(a5,a20,a60){const b=a60??a20,n=a60!=null?60:20;if(a5==null||b==null||!a5)return null;
   if(a5<0)return (a20>0||a60>0)?'out':'sell';return b<=0||a5/5>=2*b/n?'start':'in'}
@@ -417,7 +425,17 @@ function bothIn(){const U={},K={};for(const t of thSum(usAgg()))U[t.theme]=t.flo
 function styOn(x){const all=st.funds.size===FUNDS.length;if(x==='all')return all;const fs=FUNDS.filter(f=>US.funds[f].style===x);return !all&&fs.every(f=>st.funds.has(f))}
 function styleBar(){const op=this?.open;return `<div class="sty" role="group" aria-label="기관 스타일">${['all',...Object.keys(STY)].map(x=>`<button data-sty="${x}" aria-pressed="${styOn(x)}">${x==='all'?`전체 ${FUNDS.length}곳`:`${STY[x]} ${FUNDS.filter(f=>US.funds[f].style===x).length}`}</button>`).join('')}</div>
   <details class="fpick"><summary>기관 직접 고르기 · 지금 ${st.funds.size}곳 ▾</summary>${Object.keys(STY).map(x=>`<div class="fg"><b>${STY[x]}</b><span class="mute">${STYD[x]}</span><div class="chips">${FUNDS.filter(f=>US.funds[f].style===x).map(f=>`<button class="chip" data-f="${f}" aria-pressed="${st.funds.has(f)}">${esc(FKO[f])}</button>`).join('')}</div></div>`).join('')}<a href="#plan" style="font-size:12.5px;font-weight:700">분류 기준·회전율 표 보기 ›</a></details>`}
-function krBar(){return `<div class="sty" role="group" aria-label="투자자">${Object.entries(KINV).map(([k,l])=>`<button data-kinv="${k}" aria-pressed="${st.kInv===k}">${l}</button>`).join('')}</div><div class="sty" role="group" aria-label="기간">${KPS.map(p=>`<button data-kp="${p}" aria-pressed="${st.kP===p}"${kND()<p?' disabled title="데이터 없음"':''}>${p}일</button>`).join('')}</div><div class="kpn">${KPS.map(p=>`<b class="${st.kP===p?'on':''}">${p}일</b><span class="${st.kP===p?'on':''}">${kND()<p?`데이터 없음 (보유 ${kND()}거래일)`:esc(kpn(p))}</span>`).join('')}</div><p class="note" style="margin:0 0 6px">수급 기준일 ${KR.fs_updated?ymd(KR.fs_updated):'데이터 없음'} · 기간은 거래일 누계, 차트 이평선(5·20·60·120일)과 같은 기준. 흐름 표시: ${Object.values(KST).map(([l,c,d])=>`<span class="kst ${c}" style="margin-left:0">${l}</span> ${d}`).join(' · ')}</p><p class="note" style="margin:0 0 8px">한국은 kstock 추천 종목과 분류표에 있는 대형주(삼성전자·SK하이닉스·한화에어로스페이스 등) 기준입니다. 순매도 종목은 분류표에 있는 종목만 보입니다.</p>`}
+function krBar(){const nd=kND();return `<div class="sty" role="group" aria-label="투자자">${Object.entries(KINV).map(([k,l])=>`<button data-kinv="${k}" aria-pressed="${st.kInv===k}">${l}</button>`).join('')}</div><div class="sty" role="group" aria-label="기간">${KPS.map(p=>`<button data-kp="${p}" aria-pressed="${st.kP===p}"${nd<p?' disabled title="데이터 없음"':''}>${p}일</button>`).join('')}</div>
+  <div class="kbox"><h4>기간별 볼 때 유의할 점 <span style="font-weight:500">· 거래일 누계, 차트 이평선과 같은 기준</span></h4><div class="kpn">${KPS.map(p=>`<b class="${st.kP===p?'on':''}">${p}일</b><span class="${st.kP===p?'on':''}">${nd<p?`데이터 없음 (보유 ${nd}거래일)`:esc(kpn(p))}</span>`).join('')}</div></div>
+  <div class="kbox"><h4>흐름 표시 기준 <span style="font-weight:500">· 5·20·60일 비교</span></h4><div class="kleg">${Object.values(KST).map(([l,c,d])=>`<div><span class="kst ${c}">${l}</span>${d}</div>`).join('')}</div></div>
+  <div class="kbox"><dl class="kdl"><dt>대상</dt><dd>kstock 추천 종목 + 분류표 대형주(삼성전자·SK하이닉스·한화에어로스페이스 등)</dd><dt>순매도</dt><dd>분류표에 있는 종목만 보임</dd><dt>기준일</dt><dd>수급 ${KR.fs_updated?ymd(KR.fs_updated):'데이터 없음'}</dd></dl></div>`}
+/* 흐름 단계별 종목 묶음 (한국) */
+function renderKGroups(){const el=$('#kGroups');if(st.m==='us'){el.hidden=true;el.innerHTML='';return}el.hidden=false;
+  const R=krAgg().filter(r=>r.stage),T=thSum(R),N=8;
+  const g=Object.keys(KST).map(k=>{const rs=R.filter(r=>r.kst===k).sort((a,b)=>k==='start'||k==='in'?b.a5-a.a5:a.a5-b.a5),ts=T.filter(t=>thState(t)===k).map(t=>t.theme);return {k,rs,ts}});
+  const it=r=>`<button data-k="${esc(r.k)}"><b>${esc(r.name)}</b><span class="num ${cls(r.a5)}">5일 ${eok(r.a5)}</span></button>`;
+  el.innerHTML=`<div class="kbox"><h4>흐름 단계별 종목 <span style="font-weight:500">· ${KINV[st.kInv]} · 수급 ${KR.fs_updated?ymd(KR.fs_updated):'데이터 없음'} 기준 · 5일 순매수 큰 순</span></h4>${g.map(({k,rs,ts})=>`<div class="kgrp"><div class="gh"><span class="kst ${KST[k][1]}">${KST[k][0]}</span><span>${rs.length}종목</span></div><div class="gt">테마: ${ts.length?ts.map(esc).join(', '):'없음'}</div>${rs.length?`<div class="gl">${rs.slice(0,N).map(it).join('')}</div>${rs.length>N?`<details><summary>${rs.length-N}종목 더 보기 ▾</summary><div class="gl">${rs.slice(N).map(it).join('')}</div></details>`:''}`:'<p class="mute" style="font-size:12px;margin:0">해당 종목 없음</p>'}</div>`).join('')}<p class="note" style="margin:6px 0 0">눌러서 종목 상세(캔들·외국인/기관 일별 순매수)를 볼 수 있습니다. 데이터 해석이며 투자 권유가 아닙니다.</p></div>`;
+  el.onclick=e=>{const b=e.target.closest('button[data-k]');if(b)openStockM(b.dataset.k)}}
 function renderStyleBars(){for(const id of ['#styMap','#fundChips','#styTree']){const el=$(id),op=el.querySelector('details')?.open;el.hidden=false;el.innerHTML=st.m==='us'?styleBar():krBar();if(op&&el.querySelector('details'))el.querySelector('details').open=true}}
 function styClick(e){const b=e.target.closest('button');if(!b||!this.contains(b))return;
   if(b.dataset.kinv||b.dataset.kp){if(b.dataset.kinv)st.kInv=b.dataset.kinv;else st.kP=+b.dataset.kp;renderStyleBars();renderAll();renderHead();return}
@@ -457,7 +475,7 @@ function renderFlow(){
   if(S[0])h+=`<p class="note">미분류(ETF·주택·항공 등) ${money(S[0])}는 단계 합계에서 뺐습니다.</p>`;
   $('#tiers').innerHTML=h;
   $('#tiers').querySelectorAll('.row').forEach(b=>b.addEventListener('click',()=>openTheme(b.dataset.theme,+b.dataset.s)));
-  $('#tmLead').textContent=us?'단계 → 테마 → 종목. 색은 주식 수 증감률(초록=늘림, 빨강=줄임).':`단계 → 테마 → 종목. 면적은 ${kLab()} 순매수, 색은 수급 가속도(초록=빨라짐).`;
+  $('#tmLead').innerHTML=`<dl class="kdl"><dt>구성</dt><dd>단계 → 테마 → 종목</dd><dt>면적</dt><dd>${us?(st.area==='v'?'보유금액':'순매수 규모'):esc(kLab())+' 순매수'}</dd><dt>색</dt><dd>${us?'주식 수 증감률 (초록=늘림, 빨강=줄임)':'수급 가속도: 5일 하루 평균 ÷ 20일 하루 평균 (초록=빨라짐, 빨강=느려짐)'}</dd></dl>`;
   if(us)treemap(R.filter(r=>r.stage),r=>st.area==='flow'?Math.abs(r.flow):r.v,r=>isFinite(r.dpct)?r.dpct:100,r=>`<b>${esc(nm(r))}</b> ${esc(r.t||'')}<br>${esc(r.theme)}<br>순매수 ${usd(r.flow)} · 주식 수 ${pct(r.dpct)}`,50);
   else treemap(R.filter(r=>r.stage),r=>Math.max(r.flow,0),r=>(r.acc-1)*100,r=>`<b>${esc(r.name)}</b> ${kBadge(r.kst)}<br>${esc(r.theme)}<br>${kLab()} ${r.nodata?'데이터 없음':eok(r.flow)} · 5일 ${eok(r.f5t)}${r.a60!=null?' · 60일 '+eok(r.a60):''}`,100);
 }
@@ -679,7 +697,7 @@ function renderHist(){
   $('#hWeeks').onclick=e=>{const b=e.target.closest('.hw');if(b)openWeek(b.dataset.d)};
   const Q=BT.rows.map(r=>r.q),KO2={};for(const x of Object.values(US.stocks))KO2[(x.name||'').toUpperCase()]=x.ko||x.name;
   const qn=q=>`${q.slice(2,4)}년 ${Math.ceil(+q.slice(5,7)/3)}분기`;st.hq??=Q.at(-1);
-  $('#hQs').innerHTML=Q.map(q=>`<button data-q="${q}" aria-pressed="${st.hq===q}">${qn(q)}</button>`).join('');
+  $('#hQs').innerHTML=[...Q].reverse().map(q=>`<button data-q="${q}" aria-pressed="${st.hq===q}">${qn(q)}</button>`).join('');
   const r=BT.rows.find(x=>x.q===st.hq),T=r.themes,inn=T.filter(x=>x[1]>0).slice(0,5),out=T.filter(x=>x[1]<0).slice(-5).reverse();
   const ex=r.r_real&&r.r_real.theme_top3&&r.r_real.universe?r.r_real.theme_top3[0]-r.r_real.universe[0]:null;
   const li=(a,c)=>a.map(([n,v])=>`<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0"><span>${esc(n)}</span><b class="num ${c}">${money(v*1e6)}</b></div>`).join('')||'<p class="mute">없음</p>';
@@ -801,7 +819,7 @@ function renderMap(){
   const D=mBuild(),us=D.us,pal=D.out?MPALO:MPAL;mLast=D;const f=US.funds[FUNDS[0]];
   $('#styCard').hidden=!us;
   if(!D.top.length){$('#mths').innerHTML='<p class="mute">해당 데이터가 없습니다. 한국은 매수 조건을 통과한 종목만 있어 돈이 빠진 테마를 보여 줄 수 없습니다.</p>';$('#mroot').innerHTML='';$('#mc').innerHTML='';$('#mTitle').textContent='한국은 유출 데이터가 아직 없습니다';$('#mRest').textContent='';mTrend(D);mHint(D);return}
-  $('#mTitle').textContent=conclusion(st.m);renderConcl(D);$('#styCard').hidden=!us;if(us)renderStyRows();
+  $('#mTitle').textContent=conclusion(st.m);renderConcl(D);renderKGroups();$('#styCard').hidden=!us;if(us)renderStyRows();
   $('#mBasis').textContent=us?`SEC 13F ${st.funds.size===FUNDS.length?'유명 기관 '+FUNDS.length+'곳':'선택한 '+st.funds.size+'곳'} · ${f.cur} vs 직전 분기 ${f.prev} · 공시 ~${f.filed}`:`${KINV[st.kInv]} 순매수 최근 ${st.kP}거래일 · 수급 ${KR.fs_updated?ymd(KR.fs_updated):ymd(KR.days.at(-1))} 기준${kND()<st.kP?` · 데이터 없음(보유 ${kND()}거래일)`:''} · ${esc(kpn(st.kP))}`;
   $('#mroot').innerHTML=`<small>${D.out?'테마에서 빠진 순매도 합계':'테마로 들어간 순매수 합계'}</small><b class="num">${money(D.tot)}</b><span>${us?`미국 달러 · 약 ${krw(D.tot)} (환율 ${FX.toLocaleString()}원, ${FXD})<br>B=10억 달러, M=100만 달러 · ${st.funds.size}개 기관 합계`:`원화 · ${kLab()} 합계`}</span>`;
   $('#mths').innerHTML=D.top.map((t,i)=>{
@@ -908,6 +926,11 @@ const fab=$('#fab');addEventListener('scroll',()=>{const tr=$('#tiers');fab.clas
 fab.addEventListener('click',()=>$('#tier1').scrollIntoView({block:'start'}));
 function renderAll(){renderMap();renderFlow();renderChain();renderTop()}
 const J=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
+/* 휴대폰에서 PC 배치로 보기: 뷰포트를 1100px로 넓혀 PC와 같은 흐름도를 그리고, 두 손가락으로 확대해서 본다 */
+function setPC(on){const m=document.querySelector('meta[name=viewport]');m.content=on?'width=1100':'width=device-width,initial-scale=1';
+  const b=$('#pcBtn');b.setAttribute('aria-pressed',on);b.textContent=on?'모바일 화면':'PC 화면';try{localStorage.setItem('mfpc',on?'1':'')}catch(e){}}
+$('#pcBtn').addEventListener('click',()=>setPC($('#pcBtn').getAttribute('aria-pressed')!=='true'));
+try{if(localStorage.getItem('mfpc'))setPC(true)}catch(e){}
 Promise.all(['us.json','kr.json','bt.json','bt_kr.json','chains.json','leadlag.json','form4.json','daily.json','krtrend.json','ins_bt.json','style_bt.json','krohlc.json','usohlc.json','meta.json','reports/index.json','record.json'].map(J)).then(([a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p])=>{SB=k;KO=l;UO=m;META=n;RIDX=o;REC=p;if(META?.fx){FX=META.fx;FXD=META.fxd||FXD}fillMeta();
   US=a;KR=b;BT=c;BTK=d;CH=e;LL=f;F4=g;DY=h;KT=i;IB=j;FUNDS=Object.keys(US.funds);FKO=Object.fromEntries(FUNDS.map(f=>[f,US.funds[f].ko]));st.funds=new Set(FUNDS);
   mountMore();renderStyleBars();renderHead();renderAll();renderCheck();renderIns();renderPlan();renderHist();route()
