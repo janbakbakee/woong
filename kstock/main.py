@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import sys
+import time
 from collections import Counter
 from dataclasses import fields
 from concurrent.futures import ThreadPoolExecutor
@@ -471,8 +472,17 @@ def send_telegram(text: str) -> bool:
     if not (token and chat):
         log.warning("텔레그램 미설정 — 전송 생략")
         return False
-    resp = requests.post(f"https://api.telegram.org/bot{token}/sendMessage", timeout=20, json={
-        "chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True})
+    # 접속 단계 끊김(실측 12/16 18:09 TLS 연결 reset)만 재시도. 응답 대기 시간 초과는 이미 전송됐을 수 있어 재시도 안 함
+    for attempt in range(3):
+        try:
+            resp = requests.post(f"https://api.telegram.org/bot{token}/sendMessage", timeout=20, json={
+                "chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True})
+            break
+        except requests.ConnectionError as e:
+            if attempt == 2:
+                raise
+            log.info("텔레그램 재시도 (%s)", e)
+            time.sleep(10 * (attempt + 1))
     resp.raise_for_status()
     return True
 

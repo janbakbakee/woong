@@ -202,8 +202,9 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
+      # 실패 시 kstock-retry.yml이 새 실행 서버로 최대 3회까지 다시 돌리므로 마지막 시도에서만 알림
       - name: 실패 알림
-        if: failure()
+        if: failure() && github.run_attempt >= 3
         run: python -m kstock.main --failure "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
   deploy:
