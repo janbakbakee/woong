@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     elif a.daily:
         p = config.DOCS / "kr_daily.json"
         days = json.loads(p.read_text(encoding="utf-8"))["days"] if p.exists() else []
-        text = krdaily.message(days[0], f"{config.site_url()}/moneyflow/#hist") if days else None
+        text = krdaily.message(days[0], f"{config.site_url()}/moneyflow/") if days else None
         if not text:
             log.info("상태가 바뀐 종목이 없어 보내지 않습니다")
             return 0
