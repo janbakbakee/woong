@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import config, net
+from . import config, net, us13f
 
 
 def _bat(w: str) -> int:
@@ -85,7 +85,8 @@ def summarize(today: date, us: dict, kr: dict, added: list[tuple[str, str]]) -> 
                "filed": max((f["filed"] for f in us["funds"].values()), default=None),
                "conclusion": us_conclusion(UL), "in": [th(t) for t in UL[:3]],
                "out": [th(t) for t in UL[::-1][:3] if t["flow"] < 0],
-               "leaders": [{"name": r["name"], "t": r["t"], "flow": round(r["flow"]), "buyers": r["buyers"]} for r in ur[:5]]},
+               "leaders": [{"name": r["name"], "t": r["t"], "flow": round(r["flow"]), "buyers": r["buyers"],
+                            "who": us13f.buyers_of(us["stocks"][r["k"]]["h"])} for r in ur[:5]]},
         "kr": {"date": kr.get("fs_updated"), "conclusion": kr_conclusion(KL), "in": [th(t) for t in KL[:3]],
                "out": [th(t) for t in KL[::-1][:3] if t["flow"] < 0],
                "leaders": [{"name": r["name"], "code": r["k"], "flow": round(r["flow"], 1)} for r in kr_[:5]]},

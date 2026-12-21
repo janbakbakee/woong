@@ -161,6 +161,10 @@ th:first-child,td:first-child{text-align:left}
 .nb{display:inline-block;background:#dc2626;color:#fff;font-weight:900;font-size:11px;border-radius:6px;padding:2px 6px;letter-spacing:.5px}
 .nb.seen{background:#9ca3af}
 .newbar ul{margin:8px 0 0;padding:0;list-style:none}.newbar li{border-top:1px solid #fde68a;padding:7px 0;line-height:1.45}
+.who{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;white-space:nowrap}
+.whop{position:fixed;z-index:60;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(15,23,42,.18);padding:8px 12px 6px;font-size:13px;font-weight:500;width:min(300px,calc(100vw - 16px));max-height:60vh;overflow:auto;text-align:left}
+.whop .r{display:flex;align-items:baseline;gap:6px;padding:5px 0;border-top:1px solid var(--line)}.whop .r span:first-child{flex:1}
+.whop .k{font-size:10.5px;font-weight:800;border-radius:5px;padding:1px 5px}.whop .k.n{background:#dcfce7;color:#047857}.whop .k.u{background:#ecfdf5;color:#059669}.whop .k.x{background:#fee2e2;color:#b91c1c}.whop .k.d{background:#fef2f2;color:#dc2626}
 .ntag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:5px;padding:1px 5px;margin-left:4px;vertical-align:1px}
 .ntag.n{background:#dcfce7;color:#047857}.ntag.x{background:#fee2e2;color:#b91c1c}
 .slot>section>h1{display:none}.slot>section{padding:0}
@@ -667,7 +671,7 @@ function renderHist(){
   const li=(a,c)=>a.map(([n,v])=>`<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0"><span>${esc(n)}</span><b class="num ${c}">${money(v*1e6)}</b></div>`).join('')||'<p class="mute">없음</p>';
   $('#hQ').innerHTML=`<div class="mute" style="font-size:12.5px;margin:4px 0 8px">${r.q} 보유 · 공시 ~${r.filed} · 단계별 1단계 ${money(r.stage_flow[1]*1e6)} · 2단계 ${money(r.stage_flow[2]*1e6)} · 3단계 ${money(r.stage_flow[3]*1e6)}</div>
    <div class="mg2"><div><b class="up" style="font-size:13.5px">돈이 들어간 테마</b>${li(inn,'up')}</div><div><b class="dn" style="font-size:13.5px">돈이 빠진 테마</b>${li(out,'dn')}</div></div>
-   <b style="display:block;margin-top:10px;font-size:13.5px">매수 상위 종목</b>${r.top10.slice(0,8).map(([n,v,b],i)=>`<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0;border-top:1px solid var(--line)"><span><span class="mute num">${i+1}</span> ${esc(KO2[n.toUpperCase()]||n)} <span class="mute" style="font-size:12px">${b}곳 매수</span></span><b class="num up">${money(v*1e6)}</b></div>`).join('')}
+   <b style="display:block;margin-top:10px;font-size:13.5px">매수 상위 종목</b>${r.top10.slice(0,8).map(([n,v,b,w],i)=>`<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0;border-top:1px solid var(--line)"><span><span class="mute num">${i+1}</span> ${esc(KO2[n.toUpperCase()]||n)} <span class="mute" style="font-size:12px">${whoTag(w,b+'곳 매수','',`${KO2[n.toUpperCase()]||n} 매수 기관`)}</span></span><b class="num up">${money(v*1e6)}</b></div>`).join('')}
    <div style="margin-top:8px;padding:8px 10px;background:var(--soft);border-radius:10px;font-size:13px">공시 뒤 유입 상위 3테마를 따라 샀다면 다음 분기: ${ex==null?'<span class="mute">아직 결과 없음(다음 분기 진행 중)</span>':`<b class="${cls(ex)}">${ex>0?'+':''}${ex.toFixed(1)}%p</b> (전체 보유 종목 평균 대비)`}</div>`;
   $('#hQs').onclick=e=>{const b=e.target.closest('button');if(b){st.hq=b.dataset.q;renderHist()}};
   // KR weekly theme flows
@@ -693,7 +697,7 @@ async function openWeek(d){const r=await J(`reports/${d}.json`);if(!r){openSheet
   const tb=(L,fm)=>`<table style="font-size:13.5px;width:100%"><thead><tr><th class="l">테마</th><th>순매수</th><th class="l">대장주</th></tr></thead><tbody>${L.map(t=>`<tr><td class="l">${t.stage}단계 ${esc(t.theme)}</td><td class="num ${cls(t.flow)}">${fm(t.flow)}</td><td class="l">${esc(t.lead.join(', '))}</td></tr>`).join('')}</tbody></table>`;
   const fu=v=>usd(v),fk=v=>(v>=0?'+':'')+Math.round(v).toLocaleString()+'억';
   st.lastTier=null;openSheet(`${d} 주간 기록`,`<div class="leader"><b style="font-size:15px">미국</b><p style="margin:4px 0">${esc(r.us.conclusion)}</p><p class="mute" style="font-size:12.5px;margin:0 0 6px">13F ${esc(r.us.q)} 보유 · 기관 ${r.us.funds}곳</p>${tb(r.us.in,fu)}${r.us.out.length?`<p class="mute" style="font-size:12.5px;margin:8px 0 2px">돈이 빠진 테마</p>${tb(r.us.out,fu)}`:''}
-   <p class="mute" style="font-size:12.5px;margin:10px 0 2px">순매수 상위 종목</p>${r.us.leaders.map(x=>`<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0"><span>${esc(x.name)} <span class="mute">${esc(x.t||'')} · ${x.buyers}곳 매수</span></span><b class="num ${cls(x.flow)}">${fu(x.flow)}</b></div>`).join('')}
+   <p class="mute" style="font-size:12.5px;margin:10px 0 2px">순매수 상위 종목</p>${r.us.leaders.map(x=>`<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0"><span>${esc(x.name)} <span class="mute">${esc(x.t||'')} · ${whoTag(x.who,x.buyers+'곳 매수','',`${x.name} 매수 기관`)}</span></span><b class="num ${cls(x.flow)}">${fu(x.flow)}</b></div>`).join('')}
    <b style="font-size:15px;display:block;margin-top:14px">한국</b><p style="margin:4px 0">${esc(r.kr.conclusion)}</p><p class="mute" style="font-size:12.5px;margin:0 0 6px">외국인+기관 20거래일 · 기준 ${ymd(r.kr.date||'')}</p>${tb(r.kr.in,fk)}
    ${r.new13f?.length?`<p style="margin-top:10px"><span class="ntag n">13F 새 공시</span> ${esc(r.new13f.map(x=>x.fund).join(', '))}</p>`:''}
    <p class="note">그 주에 저장된 요약입니다. 주가는 저장하지 않아 종목 차트는 지금 화면에서 보세요. 데이터 해석이며 투자 권유가 아닙니다.</p></div>`);$('#shBack').textContent='‹ 이력으로 돌아가기'}
@@ -712,6 +716,23 @@ const MPAL=['#2563eb','#059669','#7c3aed','#ea580c','#0891b2'];
 const MPALO=['#dc2626','#e11d48','#c2410c','#9333ea','#475569'];
 st.dir='in';st.hl=null;let KT,mLast=null;let FX=1347,FXD='2026-12-19';
 const krw=x=>{const w=Math.abs(x)*FX/1e12;return (x<0?'-':'+')+(w>=1?w.toFixed(1)+'조':Math.round(w*10000).toLocaleString()+'억')+'원'};
+// "N곳 매수/매도"·"신규 N곳"·"전량매도 N곳" 표준: 누르면 기관 목록(기관명, 신규/확대 구분, 금액 USD+원화)이 펼쳐진다.
+// list = [[기관명, '신규'|'확대'|'축소'|'전량매도', 금액 USD], ...]
+function whoTag(list,label,cls='',title=''){if(!list?.length)return `<span class="${cls}">${label}</span>`;
+  return `<span class="who ${cls}" role="button" tabindex="0" aria-haspopup="true" data-wt="${esc(title||label)}" data-who="${esc(JSON.stringify(list))}">${label} ▾</span>`}
+const whoUs=(r,fs,k)=>(fs||[]).filter(f=>r.h?.[f]).map(f=>{const h=r.h[f];return [FKO[f]||f,k||(!h.shp?'신규':!h.sh?'전량매도':h.sh>h.shp?'확대':'축소'),h.flow]}).sort((a,b)=>Math.abs(b[2])-Math.abs(a[2]));
+const usdW=x=>{const a=Math.abs(x),s=x<0?'-':'+';return a>=1e9?s+'$'+(a/1e9).toFixed(2)+'B':a>=1e6?s+'$'+(a/1e6).toFixed(a>=1e8?0:1)+'M':s+'$'+Math.round(a/1e3).toLocaleString()+'K'};
+const krwW=x=>{const w=Math.abs(x)*FX/1e8;return w<1?'1억원 미만':(x<0?'-':'+')+(w>=1e4?(w/1e4).toFixed(1)+'조':Math.round(w).toLocaleString()+'억')+'원'};
+function whoClose(){document.querySelector('.whop')?.remove()}
+function whoOpen(el){const prev=document.querySelector('.whop');whoClose();if(prev&&prev._src===el)return;
+  let L=[];try{L=JSON.parse(el.dataset.who)}catch(e){}
+  const KC={'신규':'n','확대':'u','전량매도':'x','축소':'d'},p=document.createElement('div');p.className='whop';p._src=el;p.setAttribute('role','dialog');
+  p.innerHTML=`<b style="display:block;margin-bottom:4px">${esc(el.dataset.wt)} · ${L.length}곳</b>${L.map(([n,k,v])=>`<div class="r"><span>${esc(n)} <span class="k ${KC[k]||'u'}">${esc(k)}</span></span><b class="num ${v<0?'dn':'up'}" style="text-align:right">${usdW(v)}<span class="mute" style="display:block;font-size:11px;font-weight:500">약 ${krwW(v)}</span></b></div>`).join('')}<p class="mute" style="font-size:11px;margin:4px 0 0">금액은 주식 수 증감×분기말 가격 추정 · 원화 환율 ${FX.toLocaleString()}원(${esc(FXD)})</p>`;
+  document.body.appendChild(p);const b=el.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight;
+  p.style.left=Math.max(8,Math.min(innerWidth-w-8,b.left))+'px';p.style.top=(b.bottom+6+h>innerHeight-8&&b.top-6-h>8?b.top-6-h:Math.min(b.bottom+6,innerHeight-h-8))+'px'}
+document.addEventListener('click',e=>{const w=e.target.closest('.who');if(w){e.preventDefault();e.stopPropagation();whoOpen(w);return}if(!e.target.closest('.whop'))whoClose()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')whoClose();const w=e.target.closest?.('.who');if(w&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();whoOpen(w)}},true);
+addEventListener('scroll',e=>{if(!e.target.closest?.('.whop'))whoClose()},true);addEventListener('resize',whoClose);
 function mBuild(){
   const us=st.m==='us',R=rows().filter(r=>r.stage),out=st.dir==='out',sg=out?-1:1;
   const T={};for(const r of R){(T[r.theme]??={theme:r.theme,stage:r.stage,flow:0,rows:[]}).rows.push(r);T[r.theme].flow+=r.flow}
@@ -730,7 +751,7 @@ function miniFlow(r){if(!r.fs?.length)return '<span class="mute" style="font-wei
 function avgTxt(r){if(st.m!=='us')return '<span class="mute">한국은 매입가 공시가 없어 평단 대신 외국인·기관 수급을 봅니다</span>';
   if(!r.avg)return '<span class="mute">추정 평단 없음 (이번 분기 신규·전량매도 등)</span>';
   return `추정 평단 $${r.avg.toFixed(2)} · ${r.gain!=null?`현재가 대비 <span class="${cls(r.gain)}" style="font-weight:800">${pct(r.gain)}</span>`:'<span class="mute">현재가 데이터 없음</span>'}`}
-const tags=r=>st.m!=='us'?'':`${r.nw?.length?`<span class="ntag n">신규 ${r.nw.length}곳</span>`:''}${r.ex?.length?`<span class="ntag x">전량매도 ${r.ex.length}곳</span>`:''}`;
+const tags=r=>st.m!=='us'?'':`${r.nw?.length?whoTag(whoUs(r,r.nw,'신규'),`신규 ${r.nw.length}곳`,'ntag n','신규 매수 기관'):''}${r.ex?.length?whoTag(whoUs(r,r.ex,'전량매도'),`전량매도 ${r.ex.length}곳`,'ntag x','전량매도 기관'):''}`;
 function renderNew(){const el=$('#newbar');if(st.m!=='us'){el.hidden=true;return}el.hidden=false;
   const F=US.funds,f0=F[FUNDS[0]],fd=FUNDS.map(f=>F[f].filed).sort(),q=f0.cur,qn=`${q.slice(0,4)}년 ${Math.ceil(+q.slice(5,7)/3)}분기`;
   let seen=null;try{seen=localStorage.getItem('mf13f')}catch(e){}const fresh=seen!==q;
@@ -747,7 +768,7 @@ function renderConcl(D){renderNew();
   const us=D.us,R=rows().filter(r=>!r.etf),byF=[...R].sort((a,b)=>b.flow-a.flow);
   const top=byF[0],bot=byF.at(-1),cons=us?[...R].sort((a,b)=>b.buyers.length-a.buyers.length||b.flow-a.flow)[0]:[...R].sort((a,b)=>(b.streak||0)-(a.streak||0))[0];
   const kp=(lab,r,val,c)=>r?`<button data-k="${esc(r.k)}"><small style="flex-basis:100%">${lab}${tags(r)}</small><b>${esc(nm(r))}</b><i class="num ${c}">${val}</i>${mini(r.k,st.m==='us'&&SAMEU(r.k)?r.avg:null)}<small style="flex-basis:100%;font-size:11.5px;color:var(--ink);font-weight:500;margin-top:3px">${avgTxt(r)}</small></button>`:'';
-  $('#mConcl').innerHTML=`<div class="kp">${kp('가장 많이 산 종목',top,money(top.flow),'up')}${us?kp('여러 기관이 함께 산 종목',cons,cons.buyers.length+'곳 매수','up')+kp('가장 많이 판 종목',bot,money(bot.flow),'dn'):kp('외국인·기관 연속 매수',cons,(cons.streak||0)+'일 연속','up')+kp('20일 순매수 2위',byF[1],money(byF[1].flow),'up')}</div>`;
+  $('#mConcl').innerHTML=`<div class="kp">${kp('가장 많이 산 종목',top,money(top.flow),'up')}${us?kp('여러 기관이 함께 산 종목',cons,whoTag(whoUs(cons,cons.buyers),cons.buyers.length+'곳 매수','','매수 기관'),'up')+kp('가장 많이 판 종목',bot,money(bot.flow),'dn'):kp('외국인·기관 연속 매수',cons,(cons.streak||0)+'일 연속','up')+kp('20일 순매수 2위',byF[1],money(byF[1].flow),'up')}</div>`;
   $('#mConcl').querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>openStockM(b.dataset.k)));
 }
 function renderStyRows(){

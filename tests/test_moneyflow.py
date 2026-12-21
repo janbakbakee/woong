@@ -58,6 +58,9 @@ def test_backtest_flows_and_avg_cost():
     th = dict(last["themes"])
     assert th["메모리·스토리지"] > 0 > th["빅테크"]
     assert last["turn"]["Berkshire"]["n"] == 3
+    # 매수 상위 종목마다 매수 기관 목록(한글명, 신규/확대, 매수액 USD) — "N곳 매수" 펼치기용
+    mu = next(t for t in last["top10"] if t[0] == "MICRON TECHNOLOGY INC")
+    assert mu[2] == 2 and mu[3][0] == ["버크셔 해서웨이", "확대", round(10e5 * 150)]
     avg = us13f.avg_cost(cx)
     # 버크셔 마이크론: 10주@100 + 10주@120 + 10주@150 → 평균 123.33
     sh, cost, q0 = avg["MU"]["Berkshire"]
@@ -127,6 +130,8 @@ def test_summary_record_and_message(tmp_path):
     kr = korea.build_kr(_ks(tmp_path))
     s = report.summarize(date(2026, 12, 19), us, kr, [("Berkshire", "2026Q3")])
     assert s["us"]["in"][0]["theme"] == "메모리·스토리지"
+    mu = next(x for x in s["us"]["leaders"] if x["t"] == "MU")
+    assert len(mu["who"]) == mu["buyers"] == 2 and mu["who"][0][:2] == ["버크셔 해서웨이", "확대"]
     assert s["us"]["conclusion"].startswith("돈이 지금 1단계 빅테크에서 빠져 2단계 메모리·스토리지")
     report.write_report(s, tmp_path)
     idx = json.loads((tmp_path / "index.json").read_text(encoding="utf-8"))
