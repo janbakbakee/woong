@@ -243,6 +243,25 @@ def test_telegram_prefers_kstock_chat(monkeypatch):
     assert sent == {"url": "https://api.telegram.org/botk-bot/sendMessage", "chat": "k-chat"}
 
 
+def test_telegram_retries_connection_reset(monkeypatch):
+    calls = []
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+    def post(url, **kw):
+        calls.append(url)
+        if len(calls) < 3:
+            raise main.requests.ConnectionError("Connection reset by peer")
+        return R()
+    monkeypatch.setattr(main.requests, "post", post)
+    monkeypatch.setattr(main.time, "sleep", lambda s: None)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "b")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "c")
+    assert main.send_telegram("x") and len(calls) == 3
+
+
 def test_news_keeps_only_titles_with_name(monkeypatch):
     xml = ("<rss><channel><item><title>미코 주가 상승</title><link>a</link></item>"
            "<item><title>무료 슬롯 머신 가이드</title><link>b</link></item></channel></rss>").encode()
