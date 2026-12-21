@@ -24,6 +24,16 @@ def classify(name: str):
     return _CLS[name]
 
 
+def fund_ko(f: str) -> str:
+    return config.FUNDS[f][1] if f in config.FUNDS else f
+
+
+def buyers_of(h: dict) -> list[list]:
+    """us.json 종목의 기관별 보유(h) → 매수 기관 [한글명, 신규/확대, 매수액 USD], 금액 순."""
+    L = [[fund_ko(f), "확대" if x["shp"] > 0 else "신규", round(x["flow"])] for f, x in h.items() if x["sh"] > x["shp"]]
+    return sorted(L, key=lambda w: -w[2])
+
+
 class Ctx:
     """분기별 보유(H)에서 종목명·분기말 가격을 뽑아 둔다."""
 
@@ -74,6 +84,7 @@ def backtest(cx: Ctx, F: dict) -> dict:
     for i in range(1, len(Q)):
         q, qp = Q[i], Q[i - 1]
         flow, buy, sell, held = defaultdict(float), defaultdict(int), defaultdict(int), defaultdict(int)
+        who = defaultdict(list)     # 종목별 매수 기관 [한글명, 신규/확대, 매수액 USD]
         for f in H[q]:
             cur, prev = H[q][f], H[qp].get(f, {})
             for cu in set(cur) | set(prev):
@@ -83,6 +94,7 @@ def backtest(cx: Ctx, F: dict) -> dict:
                 flow[cu] += d * p
                 if d > 0:
                     buy[cu] += 1
+                    who[cu].append([fund_ko(f), "확대" if prev.get(cu, [0, 0])[1] > 0 else "신규", round(d * p)])
                 else:
                     sell[cu] += 1
                 if cur.get(cu, [0, 0])[1] > 0:
@@ -112,7 +124,8 @@ def backtest(cx: Ctx, F: dict) -> dict:
             "q": q, "filed": max(F[f][q]["filed"] for f in F if q in F[f]),
             "themes": [(t, round(th[t] / 1e6)) for t in rk],
             "stage_flow": {s: round(v / 1e6) for s, v in stg.items()},
-            "top10": [(names[c], round(flow[c] / 1e6), buy[c]) for c in groups["top10"]],
+            "top10": [(names[c], round(flow[c] / 1e6), buy[c], sorted(who[c], key=lambda w: -w[2]))
+                      for c in groups["top10"]],
             "cons_buy_n": len(groups["cons_buy"]),
             "cons_buy": [names[c] for c in sorted(groups["cons_buy"], key=lambda c: -flow[c])[:10]],
         }
