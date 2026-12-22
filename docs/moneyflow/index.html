@@ -506,7 +506,7 @@ function flowBlock(k,n){const r=KR?.stocks?.find(x=>x.code===k);if(!r||!r.fs?.le
 /* kstock 페이지와 같은 형식: 캔들 + 20일선 + 거래량. 한국은 외국인·기관 일별 순매수를 따로 크게 */
 function kChart(code,n,ref){
   const kr=/^\d{6}$/.test(code),all=kr?KO?.[code]:UO?.[code];if(!all||all.length<2)return '';
-  const s=all.slice(-n),N=s.length,W=420,PAD=56,krw=kr||code==='SKHYNIX',KU=krw?'#d62d2d':'#059669',KD=krw?'#1f5fd1':'#dc2626',MA='#7c3aed';
+  const s=all.slice(-n),N=s.length,W=420,PAD=56,krw=kr,KU=krw?'#d62d2d':'#059669',KD=krw?'#1f5fd1':'#dc2626',MA='#7c3aed';
   const r=kr?KR.stocks.find(x=>x.code===code):null,fm=Object.fromEntries((r?.fs||[]).map(x=>[x[0],x])),fl=s.map(q=>fm[q[0]]);
   const PT=10,PB=kr?170:220,VT=PB+12,VB=kr?VT+26:VT+70;
   let hi=Math.max(...s.map(q=>q[2])),lo=Math.min(...s.map(q=>q[3]));const rf=ref&&ref>lo*.8&&ref<hi*1.25?ref:null;if(rf){hi=Math.max(hi,rf);lo=Math.min(lo,rf)}
@@ -809,7 +809,7 @@ function mBuild(){
 function thF(q){const o={};for(const f of st.funds)for(const [t,v] of Object.entries(q.tf_fund?.[f]||{}))o[t]=(o[t]||0)+v*1e6;return o}
 function mini(k,ref){const a=DY?.[k];if(!a||a.length<2)return '';const s=a.slice(-st.rng),v=s.map(x=>x[1]),mn=Math.min(...v),mx=Math.max(...v),ch=(v.at(-1)/v[0]-1)*100,c=ch>=0?'#059669':'#dc2626',W=100,H=30;
   return `<span class="mini" aria-label="${st.rng===21?'1개월':st.rng===63?'3개월':'6개월'} 주가 ${pct(ch)}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${ref&&ref>mn*.7&&ref<mx*1.3?(yy=>`<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" stroke="#d97706" stroke-width="1.2" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/>`)((2+(1-(Math.min(Math.max(ref,mn),mx)-mn)/(mx-mn||1))*(H-4)).toFixed(1)):''}<polyline fill="none" stroke="${c}" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${v.map((y,i)=>(i/(v.length-1)*W).toFixed(1)+','+(2+(1-(y-mn)/(mx-mn||1))*(H-4)).toFixed(1)).join(' ')}"/></svg><b class="num ${cls(ch)}" style="text-align:right;line-height:1.15"><span style="display:block;font-size:10px;color:var(--mute);font-weight:600">${st.rng===21?'1개월':st.rng===63?'3개월':'6개월'} 주가</span>${pct(ch)}</b></span>`}
-const SAMEU=k=>k!=='SKHYNIX';
+const SAMEU=k=>true;   /* SK하이닉스도 나스닥 ADR(SKHY) 달러 가격이라 평단과 같은 단위 */
 function miniFlow(r){if(!r.fs?.length)return '<span class="mute" style="font-weight:500">수급 추이 데이터 없음</span>';
   const fs=r.fs.slice(-Math.min(st.rng,r.fs.length)),o=flowSvg(fs,100,26,true);
   return `<span style="display:block;font-size:10.5px;font-weight:600" class="mute">${fs.length}거래일 누적 순매수</span><span class="num" style="font-size:11.5px"><span style="color:${FC.f}">외 ${eok(o.f)}</span> · <span style="color:${FC.i}">기 ${eok(o.i)}</span></span><svg viewBox="0 0 100 26" preserveAspectRatio="none" style="width:100%;height:26px;display:block" aria-hidden="true">${o.svg}</svg>`}

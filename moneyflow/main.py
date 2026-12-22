@@ -13,7 +13,6 @@ import json
 import logging
 import os
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from . import chains, config, korea, krdaily, market, report, sec13f, us13f
@@ -78,7 +77,6 @@ def run(force: bool = False, fast: bool = False) -> bool:
 
     # 4) 시세 (화면용, 덮어씀)
     us_syms = {k: s["val"]["y"] for k, s in us["stocks"].items() if s.get("val") and s["stage"]}
-    us_syms["SKHYNIX"] = "000660.KS"     # 13F의 SK하이닉스는 한국 상장 주가로 표시
     kr_syms = {s["code"]: s["code"] + (".KQ" if s["mkt"] == "KOSDAQ" else ".KS") for s in kr["stocks"]}
     daily, uo, ko = market.price_sets(us_syms, kr_syms, {"KR:" + n: y for n, y in KR_YAHOO.items()})
     korea.set_closes(kr, ko)            # 종가는 추천 당시 값이 아니라 시세 마지막 거래일로
@@ -164,33 +162,21 @@ def daily(force: bool = False) -> bool:
     meta = _load("meta.json")
     kpx = [v[-1][0] for v in ko.values() if v]
     meta.update(kr_px=max(kpx) if kpx else meta.get("kr_px"), kr_date=kr.get("fs_updated"), kr_built=datetime.now(KST).isoformat(timespec="minutes"))
-    # 미국 현재가도 매일 (13F 보유는 주간에만 다시 받음): 밸류에이션 가격·PER·평단 대비, 차트 일봉
+    # 미국 가격은 주간 리포트에서만 받는다(사용자 요청 12/22). 다만 화면 Top10에 나오는데 가격이 없는 종목은 여기서 한 번 채운다.
     us = _load("us.json")
     if us:
-        # 화면 Top10에 나오는데 가격이 없는 종목은 여기서 채운다 (EPS 포함)
         tk = market.sec_tickers()
         miss = {k: t for k, t in market.val_targets(us, tk, us13f.shown_keys(us)).items() if not us["stocks"][k].get("val")}
-        if miss:
-            for k, v in market.valuations(miss, tk, datetime.now(KST).date()).items():
-                if v.get("px"):
-                    us["stocks"][k]["val"] = us13f.judge(v, us["stocks"][k].get("p930"))
-            log.info("미국 가격 없던 화면 종목 %d개 조회", len(miss))
-        vk = {k: s["val"]["y"] for k, s in us["stocks"].items() if s.get("val")}
-        with ThreadPoolExecutor(6) as ex:
-            qs = dict(zip(vk, ex.map(market.net.quote, vk.values())))
-        qd = {k: (px, datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")) for k, (px, ts) in qs.items() if px and ts}
-        log.info("미국 현재가 %d/%d종목 갱신", us13f.refresh_px(us, qd), len(vk))
-        u_syms = {k: v for k, v in vk.items() if us["stocks"][k]["stage"]}
-        if "SKHYNIX" in us["stocks"]:
-            u_syms["SKHYNIX"] = "000660.KS"     # 13F의 SK하이닉스는 한국 상장 주가로 표시
-        uo = market.price_sets(u_syms, {}, {})[1]
-        old_uo = _load("usohlc.json") or {}
-        uo = {**old_uo, **{k: v for k, v in uo.items() if v}}
-        dy.update({k: [[r[0], r[4]] for r in v] for k, v in uo.items()})
-        upx = [v[-1][0] for k, v in uo.items() if v and k != "SKHYNIX"]
-        meta["px_date"] = max(upx) if upx else meta.get("px_date")
-        _dump("us.json", us)
-        _dump("usohlc.json", uo)
+        got = {k: v for k, v in market.valuations(miss, tk, datetime.now(KST).date()).items() if v.get("px")} if miss else {}
+        for k, v in got.items():
+            us["stocks"][k]["val"] = us13f.judge(v, us["stocks"][k].get("p930"))
+        if got:
+            log.info("미국 가격 없던 화면 종목 %d개 조회", len(got))
+            new = {k: got[k]["y"] for k in got if us["stocks"][k]["stage"]}
+            uo = {**(_load("usohlc.json") or {}), **{k: v for k, v in market.price_sets(new, {}, {})[1].items() if v}}
+            dy.update({k: [[r[0], r[4]] for r in uo[k]] for k in new if k in uo})
+            _dump("us.json", us)
+            _dump("usohlc.json", uo)
     trend = korea.kr_trend(kr)
     for name, obj in (("kr.json", kr), ("krohlc.json", ko), ("daily.json", dy),
                       ("krtrend.json", trend), ("meta.json", meta)):
