@@ -214,3 +214,18 @@ def test_set_closes_uses_latest_price_not_pick_day():
     assert korea.set_closes(kr, {"A": [["20261221", 0, 0, 0, 110.0, 1], ["20261222", 0, 0, 0, 121.0, 1]]}) == 1
     a, b = kr["stocks"]
     assert (a["close"], a["close_d"], a["chg"]) == (121.0, "20261222", 10.0) and b["close"] == 5.0
+
+
+def test_us_shown_keys_and_daily_price_refresh():
+    from moneyflow import us13f, market
+    h = lambda fl: {"flow": fl, "sh": 1, "shp": 1, "v": 1}
+    us = {"funds": {"A": {"style": "long"}, "B": {"style": "quant"}},
+          "stocks": {f"S{i}": {"h": {"A": h(i - 15)}, "stage": 0, "etf": False, "t": None, "name": f"N{i}"} for i in range(30)}}
+    us["stocks"]["S29"]["h"]["B"] = h(-1000)
+    sh = us13f.shown_keys(us)
+    assert "S29" in sh and "S0" in sh and "S12" not in sh       # 매수 상위·매도 상위만
+    assert market._norm2("UNION PAC CORP") == market._norm2("Union Pacific Corp")
+    s = {"val": {"y": "X", "px": 100.0, "d": "2026-12-21", "per": 20.0, "peg": 1.0, "g": 20.0}, "p930": 90.0}
+    us2 = {"stocks": {"X": s}}
+    assert us13f.refresh_px(us2, {"X": (110.0, "2026-12-22")}) == 1
+    assert (s["val"]["px"], s["val"]["d"], s["val"]["per"], s["val"]["peg"]) == (110.0, "2026-12-22", 22.0, 1.1)

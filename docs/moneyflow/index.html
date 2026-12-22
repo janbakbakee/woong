@@ -552,7 +552,7 @@ function usDetail(r){
   const v=r.val,f4=F4?.d?.[r.t];
   return `${spark(r.k,SAMEU(r.k)?r.avg:null)}<dl class="kv">
    <dt>추정 평균단가</dt><dd class="num">${r.avg?'$'+r.avg.toFixed(2):'데이터 없음'}</dd>
-   <dt>현재가 (${v?.d?v.d.slice(5).replace('-','/'):'-'})</dt><dd class="num">${v?'$'+v.px.toFixed(2):'데이터 없음'}</dd>
+   <dt>현재가 (${v?.d?v.d.slice(5).replace('-','/'):'-'})</dt><dd class="num">${v?'$'+v.px.toFixed(2):'데이터 없음'}${v?.d&&Date.parse(pxd())-Date.parse(v.d)>7*864e5?'<span class="mute" style="display:block;font-size:11.5px">마지막 거래일 가격 (인수·상장폐지 등으로 거래 중단 가능)</span>':''}</dd>
    <dt>평균단가 대비</dt><dd class="num ${cls(r.gain)}"><b>${r.gain==null?'-':pct(r.gain)}</b></dd>
    <dt>9/30 가격</dt><dd class="num">${r.p930?'$'+r.p930.toFixed(2):'-'}</dd>
    <dt>주식 수 증감</dt><dd class="num">${pct(r.dpct)}</dd>

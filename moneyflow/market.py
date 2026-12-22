@@ -29,23 +29,55 @@ def _norm(s: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", _NORM.sub("", s.upper()))
 
 
-def val_targets(us: dict, tickers: dict) -> dict[str, str]:
-    """밸류에이션을 볼 종목 → Yahoo 티커 (분류 종목 + 3곳 이상 매수 + 4억 달러 이상 증감)."""
+# 13F 종목명 약어 → SEC 회사명 표기 (이름으로 티커를 찾을 때)
+_ABBR = {"LABS": "LABORATORIES", "PAC": "PACIFIC", "MATLS": "MATERIALS", "SYS": "SYSTEMS", "FINL": "FINANCIAL",
+         "UTILS": "UTILITIES", "INTL": "INTERNATIONAL", "MFG": "MANUFACTURING", "PWR": "POWER", "GRP": "GROUP",
+         "SOUTHN": "SOUTHERN", "RLTY": "REALTY", "TR": "TRUST", "GEN": "GENERAL", "COS": "COMPANIES",
+         "INDS": "INDUSTRIES", "AIRLS": "AIRLINES", "MNG": "MINING", "ENTERTAINM": "ENTERTAINMENT",
+         "TECHNOLOGIES": "TECHNOLOGIES", "HLDG": "HOLDING", "TECH": "TECHNOLOGY", "SVCS": "SERVICES",
+         "MGMT": "MANAGEMENT", "PHARMACEUTICALS": "PHARMACEUTICALS", "COMMUNICATIONS": "COMMUNICATIONS"}
+# 이름으로 못 찾는 종목(ETF·외국 상장 등) CUSIP → Yahoo 티커
+CUSIP_TICKER = {"78462F103": "SPY", "46090E103": "QQQ", "00214Q104": "ARKK", "464286772": "EWY", "464287200": "IVV",
+                "922908363": "VOO", "01609W102": "BABA", "88034P109": "TME", "49177J102": "KVUE", "06849F108": "B",
+                "48251W104": "KKR", "G51502105": "JCI", "934423104": "WBD", "910047109": "UAL", "77543R102": "ROKU",
+                "285512109": "EA", "907818108": "UNP", "655844108": "NSC", "872540109": "TJX", "808513105": "SCHW",
+                "053015103": "ADP", "45841N107": "IBKR", "571903202": "MAR", "74736K101": "QRVO", "G25457105": "CRDO",
+                "03027X100": "AMT", "23331A109": "DHI", "253868103": "DLR", "147528103": "CASY", "00130H105": "AES",
+                "922475108": "VEEV", "941848103": "WAT", "92343E102": "VRSN", "219350105": "GLW", "45168D104": "IDXX",
+                "989207105": "ZBRA", "609839105": "MPWR", "573284106": "MLM", "947890109": "WBS", "29670G102": "WTRG",
+                "21874A106": "CORZ", "70959W103": "PAG", "16115Q308": "GTLS", "95082P105": "WCC", "879369106": "TFX",
+                "G0750C108": "AXTA", "607828100": "MOD", "039653100": "ACA", "03770N101": "APGE", "892356106": "TSCO",
+                "879433829": "TDS", "25401T603": "DBRG", "531229755": "FWONK"}
+
+
+def _norm2(s: str) -> str:
+    """약어를 풀어 정규화."""
+    w = re.sub(r"[^A-Z0-9 ]", " ", (s or "").upper()).split()
+    return _norm(" ".join(_ABBR.get(x, x) for x in w))
+
+
+def val_targets(us: dict, tickers: dict, shown: set | None = None) -> dict[str, str]:
+    """밸류에이션을 볼 종목 → Yahoo 티커 (분류 종목 + 3곳 이상 매수 + 4억 달러 이상 증감 + 화면 Top10에 나오는 종목·ETF)."""
     by_name: dict[str, dict] = {}
+    by2: dict[str, dict] = {}
     for x in tickers.values():
         by_name.setdefault(_norm(x["title"]), x)
+        by2.setdefault(_norm2(x["title"]), x)
     out = {}
     for k, s in us["stocks"].items():
-        if s["etf"]:
+        show = bool(shown and k in shown)
+        if s["etf"] and not show:
             continue
         buyers = sum(1 for h in s["h"].values() if h["sh"] > h["shp"])
         flow = sum(h["flow"] for h in s["h"].values())
-        if not (s["stage"] or (buyers >= 3 and flow > 0) or abs(flow) > 4e8):
+        if not (show or s["stage"] or (buyers >= 3 and flow > 0) or abs(flow) > 4e8):
             continue
         if s["t"]:
             t = config.YAHOO_FIX.get(s["t"], s["t"])
+        elif k in CUSIP_TICKER:
+            t = CUSIP_TICKER[k]
         else:
-            x = by_name.get(_norm(s["name"] or ""))
+            x = by_name.get(_norm(s["name"] or "")) or by2.get(_norm2(s["name"]))
             t = x["ticker"] if x else None
         if t:
             out[k] = t

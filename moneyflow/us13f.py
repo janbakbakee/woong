@@ -355,3 +355,38 @@ def style_bt(cx: Ctx, styles: dict[str, str], topn: int = 10) -> dict:
                         "win": sum(1 for x, _ in L if x > 0), "n": len(L)} for h, L in acc.items() if L}
     return {"note": "스타일별 매수 상위 10종목을 13F 공개 뒤 첫 분기말에 샀다고 가정, 1~4분기 보유 시 S&P500(SPY, "
                     "13F 역산 가격) 대비 초과수익(%p). 분기말 가격은 13F 역산.", "topn": topn, "res": out}
+
+
+def shown_keys(us: dict, topn: int = 10) -> set[str]:
+    """대시보드 Top10(전체·스타일별·기관별, 매수·매도)에 나올 수 있는 종목 키. 종가를 꼭 받아야 하는 목록."""
+    S, F = us["stocks"], list(us["funds"])
+    groups = [F] + [[f] for f in F]
+    by_sty: dict[str, list] = {}
+    for f, x in us["funds"].items():
+        by_sty.setdefault(x.get("style"), []).append(f)
+    groups += list(by_sty.values())
+    out: set[str] = set()
+    for fs in groups:
+        fl = {k: sum(s["h"][f]["flow"] for f in fs if f in s["h"]) for k, s in S.items() if any(f in s["h"] for f in fs)}
+        L = sorted((k for k, v in fl.items() if v), key=lambda k: -fl[k])
+        out |= set(L[:topn]) | set(L[-topn:])
+    return out
+
+
+def refresh_px(us: dict, quotes: dict[str, tuple]) -> int:
+    """매일 미국 현재가만 갱신: px·기준일을 바꾸고 PER·PEG를 같은 EPS로 다시 계산해 판단을 새로 붙인다. 반환: 갱신 수."""
+    n = 0
+    for k, s in us["stocks"].items():
+        v, q = s.get("val"), quotes.get(k)
+        if not v or not q or not q[0] or not v.get("px"):
+            continue
+        px, d = q
+        r = px / v["px"]
+        nv = {**v, "px": round(px, 3), "d": d}
+        if v.get("per"):
+            nv["per"] = round(v["per"] * r, 1)
+            if v.get("peg"):
+                nv["peg"] = round(nv["per"] / v["g"], 2) if v.get("g") else v["peg"]
+        s["val"] = judge(nv, s.get("p930"))
+        n += 1
+    return n
