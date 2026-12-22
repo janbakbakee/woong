@@ -372,21 +372,3 @@ def shown_keys(us: dict, topn: int = 10) -> set[str]:
         out |= set(L[:topn]) | set(L[-topn:])
     return out
 
-
-def refresh_px(us: dict, quotes: dict[str, tuple]) -> int:
-    """매일 미국 현재가만 갱신: px·기준일을 바꾸고 PER·PEG를 같은 EPS로 다시 계산해 판단을 새로 붙인다. 반환: 갱신 수."""
-    n = 0
-    for k, s in us["stocks"].items():
-        v, q = s.get("val"), quotes.get(k)
-        if not v or not q or not q[0] or not v.get("px"):
-            continue
-        px, d = q
-        r = px / v["px"]
-        nv = {**v, "px": round(px, 3), "d": d}
-        if v.get("per"):
-            nv["per"] = round(v["per"] * r, 1)
-            if v.get("peg"):
-                nv["peg"] = round(nv["per"] / v["g"], 2) if v.get("g") else v["peg"]
-        s["val"] = judge(nv, s.get("p930"))
-        n += 1
-    return n

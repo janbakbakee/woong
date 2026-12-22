@@ -36,7 +36,8 @@ STYLE_LONG_MAX = 5.0
 STYLE_MID_MAX = 20.0
 
 # 미국 시세 티커 보정 (13F 이름 매핑 키 → Yahoo 티커, None은 비상장)
-YAHOO_FIX = {"BRK.B": "BRK-B", "METTLER": "MTD", "SPACEX": None}
+# 스페이스X는 2026-06 나스닥 상장(SPCX), SK하이닉스는 2026-07 나스닥 ADR(SKHY). 13F는 이 ADR 보유라 달러 가격으로 맞춘다.
+YAHOO_FIX = {"BRK.B": "BRK-B", "METTLER": "MTD", "SPACEX": "SPCX", "SKHYNIX": "SKHY"}
 SPY_CUSIP = "78462F103"
 # 신호 기록장 수익률 계산용 시세 티커 (13F 키가 미국 상장 티커가 아닌 경우)
 PRICE_SYM = {"SKHYNIX": "000660.KS"}
