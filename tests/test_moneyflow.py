@@ -207,3 +207,10 @@ def test_kr_day_page_snapshots_keep_10(tmp_path):
     for i in range(12):
         left = krdaily.save_page({"fs_updated": f"202612{i + 1:02d}", "stocks": []}, {}, tmp_path)
     assert left == [f"202612{i:02d}" for i in range(12, 2, -1)] and len(list((tmp_path / "kr_days").glob("*.json"))) == 10
+
+
+def test_set_closes_uses_latest_price_not_pick_day():
+    kr = {"stocks": [{"code": "A", "close": 100.0, "chg": 1.0, "date": "20261209"}, {"code": "B", "close": 5.0}]}
+    assert korea.set_closes(kr, {"A": [["20261221", 0, 0, 0, 110.0, 1], ["20261222", 0, 0, 0, 121.0, 1]]}) == 1
+    a, b = kr["stocks"]
+    assert (a["close"], a["close_d"], a["chg"]) == (121.0, "20261222", 10.0) and b["close"] == 5.0

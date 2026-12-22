@@ -354,7 +354,7 @@ footer{color:var(--mute);font-size:12px;padding:20px 0 40px;border-top:1px solid
   <div class="step"><b>자동 갱신</b>매주 일요일 밤 GitHub Actions가 새 13F·Form 4·시세·국장 수급을 모아 이 페이지를 다시 만들고 텔레그램으로 요약을 보냅니다. 새 API 키는 필요 없습니다.</div>
 </section>
 </main>
-<footer class="wrap">출처: SEC EDGAR 13F-HR(유명 기관 20곳)·Form 4·내부자 거래 데이터셋·XBRL, Yahoo 시세(<span data-meta="px">2026-12-18</span> 종가), woong 저장소 국장 추천 기록(KIS). 분류·밸류체인은 시안용 수작업 매핑입니다. 데이터 해석이며 투자 권유가 아닙니다. 13F는 롱 포지션만, 분기말 45일 뒤 공시됩니다.</footer>
+<footer class="wrap">출처: SEC EDGAR 13F-HR(유명 기관 20곳)·Form 4·내부자 거래 데이터셋·XBRL, Yahoo 시세(미국 <span data-meta="px">2026-12-18</span> · 한국 <span data-meta="krpx">-</span> 종가), woong 저장소 국장 추천 기록(KIS). 분류·밸류체인은 시안용 수작업 매핑입니다. 데이터 해석이며 투자 권유가 아닙니다. 13F는 롱 포지션만, 분기말 45일 뒤 공시됩니다.</footer>
 
 <button class="fab" id="fab">↑ 단계 목록으로</button>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle"><div class="bd" id="shBd"></div>
@@ -454,7 +454,7 @@ function styClick(e){const b=e.target.closest('button');if(!b||!this.contains(b)
 function renderHead(){
   const S=stageSum(usAgg()),f=US.funds[FUNDS[0]];
   $('#concl').textContent=conclusion('us');const L=thSum(usAgg()),both=bothIn();
-  $('#basis').textContent=`미국 13F ${f.cur} 기준(공시 ~${f.filed}) · 한국 ${ymd(KR.days[0])}~${ymd(KR.days.at(-1))} · 시세 ${pxd()} 종가`;
+  $('#basis').textContent=`미국 13F ${f.cur} 기준(공시 ~${f.filed}) · 한국 ${ymd(KR.days[0])}~${ymd(KR.days.at(-1))} · 시세 미국 ${pxd()}${META?.kr_px?' · 한국 '+ymd(META.kr_px):''} 종가`;
   $('#summary').innerHTML=[
    `미국 ${st.funds.size}개 기관: 1단계 <b class="dn num">${usd(S[1])}</b>, 2단계 <b class="up num">${usd(S[2])}</b>, 3단계 <b class="up num">${usd(S[3])}</b>`,
    `미국 유입 1위 테마는 ${esc(L[0].theme)}(대장 ${esc(nm(L[0].rows[0]))}), 한국은 ${esc(thSum(krAgg())[0].theme)}(대장 ${esc(thSum(krAgg())[0].rows[0].name)})`,
@@ -564,7 +564,7 @@ function usDetail(r){
    <p class="note">${esc(v?.why||'')}${f4&&f4.buy?` · 내부자 장내 매수 ${usdAbs(f4.buy)} (${f4.nb}건, 최근 3개월)`:''}</p>`}
 function krDetail(r){
   return `${spark(r.code)}<dl class="kv"><dt>흐름 (5·20·60일 비교)</dt><dd>${kBadge(r.kst)||'<span class="mute">판정 불가</span>'}</dd>${KPS.map(p=>`<dt>${p}일 외국인 / 기관<span class="mute" style="display:block;font-size:11px;font-weight:500">${esc(kpn(p).split('.')[0])}</span></dt><dd class="num">${r['f'+p]==null?`<span class="mute">데이터 없음${r.nd!=null?` (보유 ${r.nd}거래일)`:''}</span>`:`${eok(r['f'+p])} / ${eok(r['i'+p])}`}</dd>`).join('')}
-   <dt>종가</dt><dd class="num">${Math.round(r.close).toLocaleString()}원 (${ymd(r.date)})</dd>
+   <dt>종가</dt><dd class="num">${Math.round(r.close).toLocaleString()}원 (${ymd(r.close_d||r.date)})</dd>
    <dt>증권사 목표가</dt><dd class="num">${r.tp?Math.round(r.tp).toLocaleString()+'원':'데이터 없음'}</dd><dt>목표가 여력</dt><dd class="num ${cls(r.up)}"><b>${r.up!=null?pct(r.up):'-'}</b></dd>
    <dt>판단</dt><dd><b>${r.up==null?'데이터 없음':r.up>=30?'저평가':r.up>=10?'적정':'고평가'}</b></dd></dl>
    ${r.why?.length?'<p class="note">'+r.why.map(esc).join('<br>')+'</p>':''}<p class="note">평균단가는 한국 공시가 없어 계산하지 않고, 대신 외국인(파랑)·기관(주황) 일별 순매수를 차트 아래에 크게 보여 줍니다(캔들은 상승 빨강·하락 파랑). 판단은 증권사 평균 목표가 여력 기준.</p>`}
@@ -756,7 +756,7 @@ function addW(d,w){const t=new Date(d);t.setDate(t.getDate()+w*7);return `${t.ge
 function krNm(y){const c=y.split('.')[0];const k=KR.stocks.find(x=>x.code===c);if(k)return k.name;const u=Object.values(US.stocks).find(x=>x.t===y||x.val?.y===y);return u?.ko||y}
 function pxd(){return META?.px_date?`${META.px_date.slice(0,4)}-${META.px_date.slice(4,6)}-${META.px_date.slice(6)}`:'2026-12-18'}
 function next13(){const q=META?.q13||US.funds[FUNDS[0]].cur,t=new Date(q);t.setMonth(t.getMonth()+3,1);t.setMonth(t.getMonth()+1,0);t.setDate(t.getDate()+45);return t.toISOString().slice(0,10)}
-function fillMeta(){if(!META)return;const f4=META.f4_to||pxd();const M={px:pxd(),kr:ymd(META.kr_date||''),f4,q13:META.q13,q13f:`${META.q13} 보유 (공시 ~${(META.filed13||'').slice(5)})`,next13:next13()};
+function fillMeta(){if(!META)return;const f4=META.f4_to||pxd();const M={px:pxd(),krpx:META.kr_px?ymd(META.kr_px):'',kr:ymd(META.kr_date||''),f4,q13:META.q13,q13f:`${META.q13} 보유 (공시 ~${(META.filed13||'').slice(5)})`,next13:next13()};
   document.querySelectorAll('[data-meta]').forEach(e=>{const v=M[e.dataset.meta];if(v)e.textContent=v})}
 async function openWeek(d){const r=await J(`reports/${d}.json`);if(!r){openSheet(d,'<p class="mute">이 주의 기록을 불러오지 못했습니다.</p>');return}
   const tb=(L,fm)=>`<table style="font-size:13.5px;width:100%"><thead><tr><th class="l">테마</th><th>순매수</th><th class="l">대장주</th></tr></thead><tbody>${L.map(t=>`<tr><td class="l">${t.stage}단계 ${esc(t.theme)}</td><td class="num ${cls(t.flow)}">${fm(t.flow)}</td><td class="l">${esc(t.lead.join(', '))}</td></tr>`).join('')}</tbody></table>`;

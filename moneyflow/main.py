@@ -80,9 +80,7 @@ def run(force: bool = False, fast: bool = False) -> bool:
     us_syms["SKHYNIX"] = "000660.KS"     # 13F의 SK하이닉스는 한국 상장 주가로 표시
     kr_syms = {s["code"]: s["code"] + (".KQ" if s["mkt"] == "KOSDAQ" else ".KS") for s in kr["stocks"]}
     daily, uo, ko = market.price_sets(us_syms, kr_syms, {"KR:" + n: y for n, y in KR_YAHOO.items()})
-    for s in kr["stocks"]:              # 대형주(수급만 있는 종목)는 종가를 시세에서 채움
-        if s.get("close") is None and ko.get(s["code"]):
-            s["close"] = ko[s["code"]][-1][4]
+    korea.set_closes(kr, ko)            # 종가는 추천 당시 값이 아니라 시세 마지막 거래일로
 
     # 5) 한국 추천 검증 (추천일 종가 → n거래일 뒤, 지수 대비)
     pick_codes = {r["code"]: r["code"] + (".KQ" if r["market"] == "KOSDAQ" else ".KS") for r in picks}
@@ -101,7 +99,8 @@ def run(force: bool = False, fast: bool = False) -> bool:
     px_dates = [v[-1][0] for v in uo.values() if v]
     meta = {"built": datetime.now(KST).isoformat(timespec="minutes"), "week": today.isoformat(),
             "fx": fx or (_load("meta.json") or {}).get("fx") or 1350, "fxd": fxd,
-            "px_date": max(px_dates) if px_dates else None, "kr_date": kr.get("fs_updated"),
+            "px_date": max(px_dates) if px_dates else None,
+            "kr_px": max((v[-1][0] for v in ko.values() if v), default=None), "kr_date": kr.get("fs_updated"),
             "q13": max(f["cur"] for f in us["funds"].values()), "filed13": max(f["filed"] for f in us["funds"].values()),
             "f4_to": f4.get("to"), "new13f": [{"fund": f, "ko": config.FUNDS[f][1], "q": q} for f, q in added]}
     for name, obj in (("us.json", us), ("kr.json", kr), ("bt.json", bt), ("bt_kr.json", btk), ("chains.json", ch),
@@ -156,13 +155,14 @@ def daily(force: bool = False) -> bool:
     _, _, ko = market.price_sets({}, kr_syms, {})
     old_ko = _load("krohlc.json") or {}
     ko = {c: ko.get(c) or old_ko[c] for c in kr_syms if ko.get(c) or old_ko.get(c)}   # 시세 실패 종목은 지난 값
-    for s in kr["stocks"]:
-        if s.get("close") is None and ko.get(s["code"]):
-            s["close"] = ko[s["code"]][-1][4]
+    korea.set_closes(kr, ko)                # 종가는 추천 당시 값이 아니라 시세 마지막 거래일로
     dy = _load("daily.json") or {}
     dy.update({c: [[r[0], r[4]] for r in v] for c, v in ko.items()})
+    ex = market.price_sets({}, {}, {"KR:" + n: y for n, y in KR_YAHOO.items()})[0]   # 밸류체인 한국 대표 종목
+    dy.update({k: v for k, v in ex.items() if v})
     meta = _load("meta.json")
-    meta.update(kr_date=kr.get("fs_updated"), kr_built=datetime.now(KST).isoformat(timespec="minutes"))
+    kpx = [v[-1][0] for v in ko.values() if v]
+    meta.update(kr_px=max(kpx) if kpx else meta.get("kr_px"), kr_date=kr.get("fs_updated"), kr_built=datetime.now(KST).isoformat(timespec="minutes"))
     trend = korea.kr_trend(kr)
     for name, obj in (("kr.json", kr), ("krohlc.json", ko), ("daily.json", dy),
                       ("krtrend.json", trend), ("meta.json", meta)):
