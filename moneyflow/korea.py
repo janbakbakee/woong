@@ -281,3 +281,16 @@ def prune_old(today, root: Path | None = None, days: int = KEEP_DAYS) -> int:
             n += len(lines) - 1 - len(keep)
             p.write_text("".join(lines[:1] + keep), encoding="utf-8")
     return n
+
+
+def set_closes(kr: dict, ohlc: dict) -> int:
+    """종가·등락률을 시세(Yahoo 일봉)의 마지막 거래일로 맞춘다. 추천 당시 종가가 남아 있지 않게. 반환: 맞춘 종목 수."""
+    n = 0
+    for s in kr["stocks"]:
+        rows = ohlc.get(s["code"]) or []
+        if not rows:
+            continue
+        s["close"], s["close_d"] = rows[-1][4], rows[-1][0]
+        s["chg"] = round((rows[-1][4] / rows[-2][4] - 1) * 100, 2) if len(rows) > 1 and rows[-2][4] else s.get("chg")
+        n += 1
+    return n
