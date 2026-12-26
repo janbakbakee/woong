@@ -5,7 +5,7 @@
 ```
 토요일 09:37 KST (GitHub Actions)
  ├─ [prepare] Step 1 CFTC 데이터 조회 (공식 API → 실패 시 CFTC 히스토리 파일)
- │            Step 2 기준일(화) 검증 — 불일치 시 게시 안 함, 일·월·화 자동 재시도
+ │            Step 2 기준일(화) 검증 — 불일치 시 게시 안 함, 일·월·화·수 자동 재시도
  │            지표 계산 (Python): Net/전주대비/진단/연속주차/3·5년 백분위/COT Index/z-score/퀀트 점수
  │            RSS 헤드라인 수집 (Fed·BLS·EIA·ECB·BOJ + Google News의 Reuters/Bloomberg/FT/WSJ) — 무료, 키 불필요
  ├─ [Claude Code Action · Pro 구독 토큰]

@@ -169,8 +169,12 @@ def split_by_market(rows: list[dict], report: str) -> dict[str, dict]:
         if chosen is None:
             continue
         sel.sort(key=lambda r: r["date"])
-        dedup = {r["date"]: r for r in sel}
-        series = [dedup[d] for d in sorted(dedup)]
+        # 2026-12-16부터 CFTC가 주 2회(월·수 기준) 발표 → 주(월~일)마다 가장 늦은 1건만 남겨
+        # 주간 변화·백분위 계산이 기존처럼 '1주 간격'이 되게 한다
+        weekly = {}
+        for r in sel:
+            weekly[r["date"].isocalendar()[:2]] = r
+        series = sorted(weekly.values(), key=lambda r: r["date"])
         result[m.key] = {"code": chosen, "name": series[-1]["name"], "rows": series}
     return result
 
@@ -188,8 +192,27 @@ def expected_report_date(now_utc: datetime) -> date:
     return tuesday
 
 
+def resolve_report_date(target: date, dates, allow_partial: bool = False) -> date | None:
+    """그 주(target=화요일) 리포트에 쓸 CFTC 기준일.
+
+    - 2026-12-16 이전: 화요일 기준 주 1회 → target 그대로
+    - 2026-12-16 이후: 월요일 기준(수 발표) + 수요일 기준(금 발표) 주 2회
+      → 그 주의 가장 늦은 날(보통 수요일)을 쓴다
+    - 공휴일로 수요일 기준 발표가 늦어져 월요일 데이터만 있으면 기본은 대기(None).
+      allow_partial(마지막 재시도·날짜 지정 실행)일 때만 월요일 데이터로 진행한다.
+    """
+    week = [d for d in dates if target - timedelta(days=1) <= d <= target + timedelta(days=3)]
+    if not week:
+        return None
+    latest = max(week)
+    if latest < target and not allow_partial:
+        return None
+    return latest
+
+
 def release_date(report_date: date) -> date:
-    return report_date + timedelta(days=3)
+    """공식 발표일: 기준일이 속한 주의 금요일."""
+    return report_date + timedelta(days=(4 - report_date.weekday()) % 7)
 
 
 def week_label(report_date: date) -> str:
