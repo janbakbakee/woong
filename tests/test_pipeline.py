@@ -407,3 +407,38 @@ def test_waiting_output_and_message(tmp_path, fake_fetch, monkeypatch):
     title, body, link = notify.waiting_message(future.isoformat())
     assert "미발표" in title and "8월 1주차" in title and "자동으로 다시 확인" in body
     assert link.startswith("https://www.cftc.gov/")
+
+
+def test_resolve_report_date_and_release():
+    tue = date(2026, 12, 15)
+    assert fetch.resolve_report_date(tue, {date(2026, 12, 8), tue}) == tue
+    assert fetch.resolve_report_date(tue, {date(2026, 12, 8), date(2026, 12, 16)}) == date(2026, 12, 16)
+    assert fetch.resolve_report_date(tue, {date(2026, 12, 8)}) is None
+    assert fetch.release_date(tue) == date(2026, 12, 18)
+    assert fetch.release_date(date(2026, 12, 16)) == date(2026, 12, 18)
+
+
+def test_shifted_report_date_is_published(tmp_path, monkeypatch):
+    """CFTC가 화요일 대신 수요일을 기준일로 쓴 주(2026-12-16)에도 리포트를 만든다."""
+    shifted = TARGET + timedelta(days=1)
+
+    def wed_last(ds, codes, since):
+        rows = _synthetic_socrata("tff" if ds == config.TFF_DATASET else "disagg", since)
+        for r in rows:
+            if r["date"] == TARGET:
+                r["date"] = shifted
+        return rows
+    monkeypatch.setattr(fetch, "_fetch_socrata", wed_last)
+    monkeypatch.setattr(rss, "collect", lambda *a: SAMPLE_RSS)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("COT_AI_EXPECTED", raising=False)
+
+    assert main.main(["--date", TARGET.isoformat(), "--out", str(tmp_path), "--strict"]) == 0
+    assert (tmp_path / "reports" / f"{shifted}.html").exists()
+    meta = json.loads((tmp_path / "data" / "reports" / f"{shifted}.json").read_text(encoding="utf-8"))["meta"]
+    assert meta["complete"] and meta["release_date"] == (TARGET + timedelta(days=3)).isoformat()
+
+    # 같은 주 재실행은 건너뜀
+    mtime = (tmp_path / "index.html").stat().st_mtime_ns
+    assert main.main(["--date", TARGET.isoformat(), "--out", str(tmp_path)]) == 0
+    assert (tmp_path / "index.html").stat().st_mtime_ns == mtime

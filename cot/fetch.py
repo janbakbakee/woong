@@ -188,8 +188,20 @@ def expected_report_date(now_utc: datetime) -> date:
     return tuesday
 
 
+def resolve_report_date(target: date, dates) -> date | None:
+    """그 주에 CFTC가 실제로 쓴 기준일.
+
+    보통은 화요일(target)이지만, 공휴일·일정 변경으로 월~금 중 다른 날을
+    기준일로 쓰기도 한다(예: 2026-12-16 수요일). 같은 주(target-1일 ~ target+3일)
+    안에서 가장 늦은 날을 고른다. 없으면 None.
+    """
+    week = [d for d in dates if target - timedelta(days=1) <= d <= target + timedelta(days=3)]
+    return max(week) if week else None
+
+
 def release_date(report_date: date) -> date:
-    return report_date + timedelta(days=3)
+    """공식 발표일: 기준일이 속한 주의 금요일."""
+    return report_date + timedelta(days=(4 - report_date.weekday()) % 7)
 
 
 def week_label(report_date: date) -> str:

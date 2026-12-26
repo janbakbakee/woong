@@ -93,6 +93,19 @@ def prepare(args) -> dict | None:
         if rows:
             latest_seen[report] = max(r["date"] for r in rows).isoformat()
 
+    # CFTC가 화요일이 아닌 날을 기준일로 쓴 주(공휴일 등)는 그 날짜로 맞춘다
+    seen = {r["date"] for ser in all_series.values() for r in ser["rows"]}
+    actual = fetch.resolve_report_date(target, seen)
+    if actual and actual != target:
+        log.warning("이번 주 CFTC 기준일이 %s(화)가 아니라 %s 입니다. 해당 날짜로 진행합니다.", target, actual)
+        target = actual
+        meta_path = out / "data" / "reports" / f"{target.isoformat()}.json"
+        if meta_path.exists() and not args.force:
+            prev = json.loads(meta_path.read_text(encoding="utf-8"))["meta"]
+            if prev.get("complete") and (prev.get("ai") or not _ai_expected()):
+                log.info("%s 리포트가 이미 완성되어 있어 건너뜁니다. (--force 로 재생성)", target)
+                return None
+
     metrics = {}
     for m in config.MARKETS:
         s = all_series.get(m.key)

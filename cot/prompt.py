@@ -9,7 +9,7 @@ import json
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import analyze, config
+from . import analyze, config, fetch
 
 TEMPLATE = """# COT 주간 분석 작업 지시서
 
@@ -60,7 +60,8 @@ TEMPLATE = """# COT 주간 분석 작업 지시서
 def build(work: Path, report_date: date, run_date: date, market_keys: list[str]) -> Path:
     news = analyze.NEWS_PROMPT.format(
         report_date=report_date.isoformat(),
-        release_date=(report_date + timedelta(days=3)).isoformat(),
+        release_date=fetch.release_date(report_date).isoformat(),
+        report_wd="월화수목금토일"[report_date.weekday()],
         start=(report_date - timedelta(days=6)).isoformat(),
         end=run_date.isoformat(),
     )
