@@ -442,3 +442,35 @@ def test_shifted_report_date_is_published(tmp_path, monkeypatch):
     mtime = (tmp_path / "index.html").stat().st_mtime_ns
     assert main.main(["--date", TARGET.isoformat(), "--out", str(tmp_path)]) == 0
     assert (tmp_path / "index.html").stat().st_mtime_ns == mtime
+
+
+def test_resolve_monday_only_waits_unless_partial():
+    tue = date(2026, 12, 22)
+    mon = date(2026, 12, 21)
+    assert fetch.resolve_report_date(tue, {date(2026, 12, 16), mon}) is None
+    assert fetch.resolve_report_date(tue, {date(2026, 12, 16), mon}, allow_partial=True) == mon
+
+
+def test_twice_weekly_rows_thinned_to_one_per_week(tmp_path, monkeypatch):
+    """주 2회(월·수) 데이터는 주마다 수요일 1건만 남겨 주간 비교가 1주 간격이 된다."""
+    def twice_weekly(ds, codes, since):
+        rows = _synthetic_socrata("tff" if ds == config.TFF_DATASET else "disagg", since)
+        out = []
+        for r in rows:
+            if r["date"] >= TARGET - timedelta(days=7):
+                out.append({**r, "date": r["date"] - timedelta(days=1)})  # 월
+                out.append({**r, "date": r["date"] + timedelta(days=1)})  # 수
+            else:
+                out.append(r)
+        return out
+    monkeypatch.setattr(fetch, "_fetch_socrata", twice_weekly)
+    monkeypatch.setattr(rss, "collect", lambda *a: SAMPLE_RSS)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("COT_AI_EXPECTED", raising=False)
+
+    assert main.main(["--date", TARGET.isoformat(), "--out", str(tmp_path)]) == 0
+    wed = TARGET + timedelta(days=1)
+    data = json.loads((tmp_path / "data" / "reports" / f"{wed}.json").read_text(encoding="utf-8"))
+    some = next(iter(data["metrics"].values()))
+    assert some["date"] == wed.isoformat()
+    assert some["prev_date"] == (wed - timedelta(days=7)).isoformat()
