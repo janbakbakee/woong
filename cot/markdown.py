@@ -25,7 +25,7 @@ def render(meta: dict, metrics: dict, analysis: dict, record_rows: list[dict], r
     out = [
         f"# CFTC COT 주간 분석 — {fetch.week_label(d)}",
         "",
-        f"- CFTC 기준일: {d.isoformat()} ({'월화수목금토일'[d.weekday()]}) / 공식 발표: {meta.get('release_date', '')} (금)",
+        f"- CFTC 기준일: {d.isoformat()} ({'월화수목금토일'[d.weekday()]}) / 공식 발표: {meta.get('release_date', '')} ({'월화수목금토일'[date.fromisoformat(meta['release_date']).weekday()] if meta.get('release_date') else ''})",
         f"- 생성: {meta.get('generated_at', '')[:16].replace('T', ' ')} UTC · "
         f"AI 분석: {'예' if meta.get('ai') else '아니오 (수치만)'}"
         + (f" · 데이터 대기: {', '.join(meta['missing'])}" if meta.get("missing") else ""),

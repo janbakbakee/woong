@@ -210,21 +210,36 @@ def resolve_report_date(target: date, dates, allow_partial: bool = False) -> dat
     return latest
 
 
+TWICE_WEEKLY_START = date(2026, 12, 14)  # CFTC 주 2회(월·수 기준) 발표 첫 기준일
+
+
+def week_tuesday(d: date) -> date:
+    """d가 속한 주(월~일)의 화요일 — 주차 계산 기준."""
+    return d - timedelta(days=d.weekday()) + timedelta(days=1)
+
+
 def release_date(report_date: date) -> date:
-    """공식 발표일: 기준일이 속한 주의 금요일."""
+    """공식 발표일(공휴일 지연 제외).
+
+    주 2회 체계(2026-12-16~): 월요일 기준 → 수요일, 수요일 기준 → 금요일 (모두 +2일)
+    이전 체계: 화요일 기준 → 그 주 금요일
+    """
+    if report_date.weekday() in (0, 2):
+        return report_date + timedelta(days=2)
     return report_date + timedelta(days=(4 - report_date.weekday()) % 7)
 
 
 def week_label(report_date: date) -> str:
-    """기준일(화) → '2026년 9월 2주차' (그 달의 N번째 화요일)."""
-    return f"{report_date.year}년 {report_date.month}월 {(report_date.day - 1) // 7 + 1}주차"
+    """기준일 → '2026년 9월 2주차' (그 주 화요일이 그 달의 N번째 화요일)."""
+    t = week_tuesday(report_date)
+    return f"{t.year}년 {t.month}월 {(t.day - 1) // 7 + 1}주차"
 
 
 def parse_week(text: str) -> date:
     """사용자 입력 → CFTC 기준일(화요일).
 
     지원 형식
-      2026-09-22 / 2026.09.22       날짜 (화요일이 아니면 그 이전 가장 가까운 화요일)
+      2026-09-22 / 2026.09.22       날짜 (2026-12-14부터는 그 주(월~일)의 화요일, 이전은 직전 화요일)
       2026년 9월 2주차 / 26년 9월 2주   그 달의 N번째 화요일
       2026-09-2주 / 2026-09-W2
     """
@@ -232,6 +247,8 @@ def parse_week(text: str) -> date:
     m = re.fullmatch(r"(\d{4})[-./](\d{1,2})[-./](\d{1,2})", s)
     if m:
         d = date(int(m[1]), int(m[2]), int(m[3]))
+        if d >= TWICE_WEEKLY_START:
+            return week_tuesday(d)  # 월요일 기준일도 그 주 화요일로
         return d - timedelta(days=(d.weekday() - 1) % 7)
     m = re.fullmatch(r"(\d{2}|\d{4})\s*(?:년|[-./])\s*(\d{1,2})\s*(?:월|[-./])?\s*[wW]?\s*(\d)\s*(?:주차|주)?", s)
     if not m:

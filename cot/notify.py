@@ -31,7 +31,7 @@ def success_message(meta: dict) -> tuple[str, str, str]:
     link = f"{config.site_url()}/reports/{d.isoformat()}.html"
     title = f"📊 COT 주간 리포트 — {meta.get('week_label') or fetch.week_label(d)}"
     scores = " · ".join(f"{k} {v}" for k, v in meta.get("scores", {}).items())
-    lines = [f"기준일 {d.month}/{d.day}({'월화수목금토일'[d.weekday()]}) · 발표 {meta.get('release_date', '')[5:].replace('-', '/')}(금)"]
+    lines = [f"기준일 {d.month}/{d.day}({'월화수목금토일'[d.weekday()]}) · 발표 {meta.get('release_date', '')[5:].replace('-', '/')}({'월화수목금토일'[date.fromisoformat(meta['release_date']).weekday()] if meta.get('release_date') else ''})"]
     if not meta.get("ai"):
         lines.append("⚠️ AI 분석 미실행 — 수치·차트만 게시")
     if meta.get("missing"):

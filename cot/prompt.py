@@ -62,6 +62,7 @@ def build(work: Path, report_date: date, run_date: date, market_keys: list[str])
         report_date=report_date.isoformat(),
         release_date=fetch.release_date(report_date).isoformat(),
         report_wd="월화수목금토일"[report_date.weekday()],
+        release_wd="월화수목금토일"[fetch.release_date(report_date).weekday()],
         start=(report_date - timedelta(days=6)).isoformat(),
         end=run_date.isoformat(),
     )
