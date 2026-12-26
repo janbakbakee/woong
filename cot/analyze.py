@@ -28,7 +28,7 @@ class AnalysisError(RuntimeError):
 # --------------------------------------------------------------------------
 
 NEWS_PROMPT = """너는 글로벌 매크로 헤지펀드의 리서치 애널리스트다.
-CFTC COT 기준일은 {report_date}({report_wd}), 공식 발표일은 {release_date}(금)이다.
+CFTC COT 기준일은 {report_date}({report_wd}), 공식 발표일은 {release_date}({release_wd})이다.
 {start} ~ {end} 기간(발표일 직후 주말까지)을 중심으로 아래 항목을 웹 검색해 사실만 정리해라.
 
 [중앙은행 / 통화정책]
@@ -83,7 +83,7 @@ def news_brief(report_date: date, release: date, run_date: date) -> dict:
     client = _client()
     prompt = NEWS_PROMPT.format(
         report_date=report_date.isoformat(), release_date=release.isoformat(),
-        report_wd="월화수목금토일"[report_date.weekday()],
+        report_wd="월화수목금토일"[report_date.weekday()], release_wd="월화수목금토일"[release.weekday()],
         start=(report_date - timedelta(days=6)).isoformat(),
         end=run_date.isoformat(),
     )

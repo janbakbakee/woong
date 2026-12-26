@@ -474,3 +474,13 @@ def test_twice_weekly_rows_thinned_to_one_per_week(tmp_path, monkeypatch):
     some = next(iter(data["metrics"].values()))
     assert some["date"] == wed.isoformat()
     assert some["prev_date"] == (wed - timedelta(days=7)).isoformat()
+
+
+def test_monday_report_label_and_release():
+    mon, wed = date(2026, 12, 21), date(2026, 12, 16)
+    assert fetch.week_label(mon) == "2026년 12월 4주차"
+    assert fetch.week_label(wed) == "2026년 12월 3주차"
+    assert fetch.release_date(mon) == date(2026, 12, 23)
+    assert fetch.release_date(wed) == date(2026, 12, 18)
+    assert fetch.parse_week("2026-12-21") == date(2026, 12, 22)
+    assert fetch.parse_week("2026-12-19") == date(2026, 12, 15)
